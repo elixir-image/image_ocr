@@ -37,7 +37,7 @@ defmodule Image.OCR.MixProject do
     [
       {:vix, "~> 0.30"},
       {:nimble_pool, "~> 1.1"},
-      {:localize, "~> 1.11"},
+      {:localize, "~> 1.12"},
       {:elixir_make, "~> 0.8", runtime: false},
       {:ex_doc, "~> 0.34", only: [:dev, :release], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},

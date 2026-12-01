@@ -11,7 +11,7 @@
 
 * Every other error is an `Image.OCR.Error` with a `:reason` and `:value` (`:missing_traineddata`, `:invalid_psm`, `:unsupported_input`, …) instead of a bare term; bad `:datapath`, `:variables` and instance arguments now return one instead of raising.
 
-* `:localize` is now a required dependency at `~> 1.11`. Every locale is validated as a `Localize.LanguageTag`, with CLDR likely subtags, so `"zh"` now means Simplified Chinese instead of being rejected.
+* `:localize` is now a required dependency at `~> 1.12`. Every locale is validated as a `Localize.LanguageTag`, with CLDR likely subtags, so `"zh"` now means Simplified Chinese instead of being rejected.
 
 * `Image.OCR.new/1` records `ocr.locale` as a list of resolved components (language tags or trained-data codes) instead of the caller's string.
 
