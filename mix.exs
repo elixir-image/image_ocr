@@ -25,6 +25,7 @@ defmodule Image.OCR.MixProject do
 
   def application do
     [
+      mod: {Image.OCR.Application, []},
       extra_applications: [:logger, :inets, :ssl, :crypto, :public_key]
     ]
   end

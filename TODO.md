@@ -4,8 +4,6 @@ Work tracking for `image_ocr`. Design documents go under `plans/`, and anything 
 
 ## Open
 
-* [ ] **`Image.OCR.Pool.start_link/1` raises without `:name`** — a missing `:name` raises `ArgumentError` instead of returning `{:error, _}` from `start_link/1`.
-
 * [ ] **`Image.OCR.Tessdata.datapath/1` raises on a non-string `:datapath`** — `Path.expand/1` raises; `Image.OCR.new/1` now checks first, but direct callers are not protected.
 
 * [ ] **Group modules in the docs** — `docs/0` in `mix.exs` has no `groups_for_modules`, so every module lands in ExDoc's catch-all.
@@ -13,6 +11,8 @@ Work tracking for `image_ocr`. Design documents go under `plans/`, and anything 
 * [ ] **0.3.0 release review** — bump `@version`, date the CHANGELOG entry, and change the README install snippet from `{:image_ocr, "~> 0.1.0"}` to the 0.3 requirement.
 
 ## Done
+
+* [x] **Pool supervision** — `Image.OCR.Supervisor` runs configured pools under the `:image_ocr` application or a host's own tree (`runtime: false`); `Image.OCR.Pool.start_link/1` returns errors instead of raising. 2026-12-01.
 
 * [x] **Errors as exceptions** — `Image.OCR`, `Image.OCR.Input`, `Image.OCR.Pool` and the trained-data downloader return `Image.OCR.Error` with a `:reason` and `:value`. 2026-12-01.
 

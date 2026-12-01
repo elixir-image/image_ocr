@@ -3,9 +3,59 @@ defmodule Image.OCR.PoolTest do
 
   import Image.OCR.TestFixtures
 
+  alias Image.OCR.{Error, LanguageError, Pool}
+
+  doctest Image.OCR.Pool
+
+  describe "start_link/1 option errors" do
+    test "requires a valid :name" do
+      for options <- [[], [name: nil], [name: "pool"], [name: 42], [name: true]] do
+        name = Keyword.get(options, :name)
+
+        assert {:error, %Error{reason: :invalid_pool_option, value: {:name, ^name}}} =
+                 Pool.start_link(options)
+      end
+    end
+
+    test "rejects an invalid :pool_size or :lazy" do
+      for {key, value} <- [pool_size: 0, pool_size: -1, pool_size: "4", lazy: :yes, lazy: nil] do
+        assert {:error, %Error{reason: :invalid_pool_option, value: {^key, ^value}}} =
+                 Pool.start_link([{:name, :bad_pool}, {key, value}])
+      end
+    end
+
+    test "rejects options that are not a keyword list" do
+      for options <- [nil, :pool, [1, 2], %{name: :pool}] do
+        assert {:error, %Error{reason: :invalid_options, value: ^options}} =
+                 Pool.start_link(options)
+      end
+    end
+
+    test "returns the error Image.OCR.new/1 would, before starting a worker" do
+      assert {:error, %Error{reason: :missing_traineddata}} =
+               Pool.start_link(name: :missing_pool, locale: "fr")
+
+      assert {:error, %LanguageError{reason: :no_mapping}} =
+               Pool.start_link(name: :unmapped_pool, locale: "qtz")
+
+      assert {:error, %Error{reason: :invalid_psm}} =
+               Pool.start_link(name: :psm_pool, psm: :nonsense)
+
+      assert is_nil(Process.whereis(:missing_pool))
+    end
+
+    test "accepts a :global or :via name" do
+      name = {:global, {__MODULE__, System.unique_integer([:positive])}}
+      start_supervised!({Pool, name: name, pool_size: 1})
+
+      assert {:ok, text} = Pool.read_text(name, text_image("Global pool"))
+      assert text =~ "Global"
+    end
+  end
+
   setup do
     name = :"pool_#{System.unique_integer([:positive])}"
-    start_supervised!({Image.OCR.Pool, name: name, pool_size: 4})
+    start_supervised!({Pool, name: name, pool_size: 4})
     %{pool: name}
   end
 

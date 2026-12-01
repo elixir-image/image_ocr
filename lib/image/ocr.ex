@@ -130,8 +130,8 @@ defmodule Image.OCR do
   * `{:error, %Image.OCR.LanguageError{}}` if `:locale` cannot be
     translated to a Tesseract trained-data code, or
 
-  * `{:error, %Image.OCR.Error{}}` with reason `:invalid_psm`,
-    `:invalid_datapath`, `:invalid_variables`, `:missing_traineddata` (the
+  * `{:error, %Image.OCR.Error{}}` with reason `:invalid_options`,
+    `:invalid_psm`, `:invalid_datapath`, `:invalid_variables`, `:missing_traineddata` (the
     most common failure), `:init_failed` or `:unknown_variable`.
 
   ### Examples
@@ -144,26 +144,52 @@ defmodule Image.OCR do
   """
   @spec new(keyword()) :: {:ok, t()} | {:error, Error.t() | Image.OCR.LanguageError.t()}
   def new(options \\ []) do
-    locale = Keyword.get(options, :locale, "en")
-    psm = Keyword.get(options, :psm, :auto)
-    variables = Keyword.get(options, :variables, [])
-
-    with {:ok, resolved} <- Languages.resolve(locale),
-         tess_language = tesseract_language(resolved),
-         {:ok, psm_int} <- psm_value(psm),
-         {:ok, datapath} <- datapath(options),
-         {:ok, variables} <- validate_variables(variables),
-         :ok <- assert_languages_installed(tess_language, datapath),
-         {:ok, ref} <- init(tess_language, datapath, psm_int),
-         :ok <- apply_variables(ref, variables) do
+    with {:ok, config} <- prepare(options),
+         {:ok, ref} <- init(config.tesseract_language, config.datapath, config.psm_int),
+         :ok <- apply_variables(ref, config.variables) do
       {:ok,
        struct!(__MODULE__,
          ref: ref,
+         locale: config.locale,
+         tesseract_language: config.tesseract_language,
+         datapath: config.datapath,
+         psm: config.psm
+       )}
+    end
+  end
+
+  # Validates the options of `new/1` and checks the trained data is
+  # installed, without building a Tesseract instance. `Image.OCR.Pool`
+  # calls it so that a misconfigured pool fails to start with an error
+  # instead of starting workers that cannot initialise.
+  @doc false
+  @spec prepare(term()) :: {:ok, map()} | {:error, Error.t() | Image.OCR.LanguageError.t()}
+  def prepare(options) do
+    with {:ok, options} <- validate_options(options),
+         {:ok, resolved} <- Languages.resolve(Keyword.get(options, :locale, "en")),
+         tess_language = tesseract_language(resolved),
+         psm = Keyword.get(options, :psm, :auto),
+         {:ok, psm_int} <- psm_value(psm),
+         {:ok, datapath} <- datapath(options),
+         {:ok, variables} <- validate_variables(Keyword.get(options, :variables, [])),
+         :ok <- assert_languages_installed(tess_language, datapath) do
+      {:ok,
+       %{
          locale: Enum.map(resolved, &elem(&1, 0)),
          tesseract_language: tess_language,
+         psm: psm,
+         psm_int: psm_int,
          datapath: datapath,
-         psm: psm
-       )}
+         variables: variables
+       }}
+    end
+  end
+
+  defp validate_options(options) do
+    if Keyword.keyword?(options) do
+      {:ok, options}
+    else
+      {:error, Error.exception(reason: :invalid_options, value: options)}
     end
   end
 

@@ -10,6 +10,13 @@ defmodule Image.OCR.Error do
 
   * `:reason` is an atom naming what failed:
 
+    * `:invalid_options` — the options are not a keyword list. `:value`
+      is the given options.
+
+    * `:invalid_pool_option` — an `Image.OCR.Pool` or
+      `Image.OCR.Supervisor` option is missing or invalid. `:value` is
+      `{name, value}`.
+
     * `:invalid_psm` — `:psm` is not a page-segmentation mode. `:value` is
       the given mode.
 
@@ -60,7 +67,9 @@ defmodule Image.OCR.Error do
   defexception [:reason, :value, :message]
 
   @type reason ::
-          :invalid_psm
+          :invalid_options
+          | :invalid_pool_option
+          | :invalid_psm
           | :invalid_datapath
           | :missing_traineddata
           | :invalid_variables
@@ -88,6 +97,14 @@ defmodule Image.OCR.Error do
       value: value,
       message: Keyword.get_lazy(options, :message, fn -> message(reason, value) end)
     )
+  end
+
+  defp message(:invalid_options, options) do
+    "invalid options #{inspect(options)}. Expected a keyword list"
+  end
+
+  defp message(:invalid_pool_option, {name, value}) do
+    "invalid pool option #{inspect(name)}: #{inspect(value)}"
   end
 
   defp message(:invalid_psm, psm) do

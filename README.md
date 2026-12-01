@@ -111,21 +111,48 @@ An identifier that cannot be translated returns `{:error, %Image.OCR.LanguageErr
 
 ## Concurrency
 
-A single `Image.OCR` instance wraps one `tesseract::TessBaseAPI`, which is **not safe for concurrent use**. The NIF guards each instance with a mutex so accidental sharing degrades to serialisation rather than UB, but for real parallelism you want one instance per worker. The simplest way is the included pool:
+A single `Image.OCR` instance wraps one `tesseract::TessBaseAPI`, which is **not safe for concurrent use**. The NIF guards each instance with a mutex so accidental sharing degrades to serialisation rather than UB, but for real parallelism you want one instance per worker. The simplest way is the included pool, `Image.OCR.Pool`, configured for the application to start:
 
 ```elixir
-children = [
-  {Image.OCR.Pool, name: MyOcr, locale: "en", pool_size: 4}
-]
+# config/config.exs
+config :image_ocr,
+  pools: [
+    [name: MyOcr, locale: "en", pool_size: 4]
+  ]
+```
 
-Supervisor.start_link(children, strategy: :one_for_one)
-
+```elixir
 {:ok, text} = Image.OCR.Pool.read_text(MyOcr, "page.png")
 ```
 
 `pool_size` defaults to `System.schedulers_online()`. Each worker holds the loaded language model in memory — typically 2–50 MB depending on the language and trained-data variant — so size deliberately if you also load multiple languages or run on small hosts.
 
 Recognition runs on dirty CPU schedulers, so it does not block the normal schedulers regardless of pool size.
+
+## Supervision
+
+The `:image_ocr` application starts `Image.OCR.Supervisor`, which runs the configured `:pools` under a `:one_for_one` strategy. With no pools configured it has no children; `Image.OCR.new/1` and the rest of the API need no processes.
+
+To own the supervision yourself, mark the dependency `runtime: false` and add the supervisor, or a pool directly, to your own tree:
+
+```elixir
+def deps do
+  [
+    {:image_ocr, "~> 0.3", runtime: false}
+  ]
+end
+```
+
+```elixir
+children = [
+  {Image.OCR.Supervisor, pools: [[name: MyOcr, locale: "en", pool_size: 4]]}
+  # or: {Image.OCR.Pool, name: MyOcr, locale: "en", pool_size: 4}
+]
+
+Supervisor.start_link(children, strategy: :one_for_one)
+```
+
+A pool checks its options and looks for its trained data before any worker starts, so a misconfigured pool fails to start with an `Image.OCR.Error`. If Localize is also host-owned, list `Localize.Supervisor` before `Image.OCR.Supervisor`. See [`Image.OCR.Supervisor`](https://hexdocs.pm/image_ocr/Image.OCR.Supervisor.html) for the start order.
 
 ## Trained-data (`tessdata`)
 

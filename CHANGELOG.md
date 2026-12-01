@@ -15,7 +15,14 @@
 
 * `Image.OCR.new/1` records `ocr.locale` as a list of resolved components (language tags or trained-data codes) instead of the caller's string.
 
+### Added
+
+* `Image.OCR.Supervisor`, started by the new `:image_ocr` application, runs the pools named in `config :image_ocr, pools: [...]`; a host can set `runtime: false` and start it, or a pool, in its own tree.
+
 ### Fixed
+
+* `Image.OCR.Pool.start_link/1` returns `{:error, %Image.OCR.Error{}}` for a missing `:name` or bad options, and checks the OCR options and trained data before starting workers; pools have distinct child ids.
+
 
 * `"ku"` now selects `kmr` and `"tl"` selects `fil`; the `kur` and (outside the legacy repository) `tgl` trained data do not exist. A trained-data name containing a path separator is refused.
 
