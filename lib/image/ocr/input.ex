@@ -15,6 +15,7 @@ defmodule Image.OCR.Input do
 
   """
 
+  alias Image.OCR.Error
   alias Vix.Vips.Image, as: VImage
   alias Vix.Vips.Operation
 
@@ -34,22 +35,28 @@ defmodule Image.OCR.Input do
 
   * `{:ok, image}` on success.
 
-  * `{:error, reason}` if the input cannot be interpreted as an image.
+  * `{:error, %Image.OCR.Error{}}` with reason `:unsupported_input` if the
+    input is not an image, a path or an encoded image binary, or
+    `:image_load_failed` if libvips cannot load it.
 
   """
-  @spec to_vimage(t()) :: {:ok, VImage.t()} | {:error, term()}
+  @spec to_vimage(t()) :: {:ok, VImage.t()} | {:error, Error.t()}
   def to_vimage(%VImage{} = image), do: {:ok, image}
 
   def to_vimage(binary) when is_binary(binary) do
     cond do
       looks_like_path?(binary) and File.exists?(binary) ->
-        VImage.new_from_file(binary)
+        binary
+        |> VImage.new_from_file()
+        |> wrap_vips_error(:image_load_failed)
 
       byte_size(binary) >= 4 ->
-        VImage.new_from_buffer(binary)
+        binary
+        |> VImage.new_from_buffer()
+        |> wrap_vips_error(:image_load_failed)
 
       true ->
-        {:error, {:unsupported_input, :binary_too_small}}
+        unsupported_input(binary)
     end
   end
 
@@ -57,11 +64,33 @@ defmodule Image.OCR.Input do
     if chardata?(charlist) do
       to_vimage(List.to_string(charlist))
     else
-      {:error, {:unsupported_input, :invalid_charlist}}
+      unsupported_input(charlist)
     end
   end
 
-  def to_vimage(other), do: {:error, {:unsupported_input, other}}
+  def to_vimage(other) do
+    unsupported_input(other)
+  end
+
+  defp unsupported_input(input) do
+    {:error, Error.exception(reason: :unsupported_input, value: input)}
+  end
+
+  defp wrap_vips_error({:ok, _image} = result, _reason) do
+    result
+  end
+
+  defp wrap_vips_error({:error, detail}, reason) do
+    {:error, Error.exception(reason: reason, value: vips_detail(detail))}
+  end
+
+  defp vips_detail(detail) when is_binary(detail) do
+    String.trim(detail)
+  end
+
+  defp vips_detail(detail) do
+    inspect(detail)
+  end
 
   # A path given as a charlist: code points (not surrogates), UTF-8
   # binaries, or nested lists of them, as `List.to_string/1` accepts.
@@ -116,13 +145,15 @@ defmodule Image.OCR.Input do
   * `{:ok, %{pixels: binary, width: pos_integer, height: pos_integer,
     bytes_per_pixel: 1 | 3, bytes_per_line: pos_integer}}` on success.
 
-  * `{:error, reason}` on failure.
+  * `{:error, %Image.OCR.Error{}}` with reason `:unsupported_input` if
+    `image` is not a `Vix.Vips.Image.t()`, `:image_processing_failed` if
+    libvips cannot convert it, or `:unsupported_band_count`.
 
   """
-  @spec to_pixel_buffer(VImage.t()) :: {:ok, map()} | {:error, term()}
+  @spec to_pixel_buffer(VImage.t()) :: {:ok, map()} | {:error, Error.t()}
   def to_pixel_buffer(%VImage{} = image) do
     with {:ok, normalised} <- normalise(image),
-         {:ok, binary} <- VImage.write_to_binary(normalised) do
+         {:ok, binary} <- write_to_binary(normalised) do
       width = VImage.width(normalised)
       height = VImage.height(normalised)
       bands = VImage.bands(normalised)
@@ -138,6 +169,16 @@ defmodule Image.OCR.Input do
     end
   end
 
+  def to_pixel_buffer(other) do
+    unsupported_input(other)
+  end
+
+  defp write_to_binary(image) do
+    image
+    |> VImage.write_to_binary()
+    |> wrap_vips_error(:image_processing_failed)
+  end
+
   defp normalise(image) do
     image
     |> ensure_8bit()
@@ -146,8 +187,13 @@ defmodule Image.OCR.Input do
 
   defp ensure_8bit(image) do
     case VImage.format(image) do
-      :VIPS_FORMAT_UCHAR -> {:ok, image}
-      _ -> Operation.cast(image, :VIPS_FORMAT_UCHAR)
+      :VIPS_FORMAT_UCHAR ->
+        {:ok, image}
+
+      _other ->
+        image
+        |> Operation.cast(:VIPS_FORMAT_UCHAR)
+        |> wrap_vips_error(:image_processing_failed)
     end
   end
 
@@ -160,16 +206,22 @@ defmodule Image.OCR.Input do
         {:ok, image}
 
       4 ->
-        Operation.flatten(image, background: [255.0, 255.0, 255.0])
+        image
+        |> Operation.flatten(background: [255.0, 255.0, 255.0])
+        |> wrap_vips_error(:image_processing_failed)
 
       2 ->
-        Operation.extract_band(image, 0, n: 1)
+        image
+        |> Operation.extract_band(0, n: 1)
+        |> wrap_vips_error(:image_processing_failed)
 
-      n when n > 4 ->
-        Operation.extract_band(image, 0, n: 3)
+      bands when bands > 4 ->
+        image
+        |> Operation.extract_band(0, n: 3)
+        |> wrap_vips_error(:image_processing_failed)
 
-      _ ->
-        {:error, :unsupported_band_count}
+      bands ->
+        {:error, Error.exception(reason: :unsupported_band_count, value: bands)}
     end
   end
 

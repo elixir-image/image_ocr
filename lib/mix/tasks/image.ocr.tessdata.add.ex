@@ -119,8 +119,8 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Add do
           "  ✓ #{label} [#{variant}] (#{format_bytes(info.size)}, sha256:#{String.slice(info.sha256, 0, 12)}…)"
         )
 
-      {:error, reason} ->
-        Mix.raise("failed to fetch #{lang}: #{inspect(reason)}")
+      {:error, exception} ->
+        Mix.raise("failed to fetch #{lang}: #{Exception.message(exception)}")
     end
   end
 

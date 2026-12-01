@@ -60,11 +60,15 @@ defmodule Image.OCR.Tessdata.Fetcher do
 
     case :httpc.request(:get, request, http_options, options) do
       {:ok, {{_, 200, _}, _headers, body}} -> {:ok, body}
-      {:ok, {{_, status, _}, _, _}} -> {:error, {:http_status, status}}
-      {:error, reason} -> {:error, {:http_error, reason}}
+      {:ok, {{_, status, _}, _, _}} -> download_failed(%{url: url, status: status})
+      {:error, reason} -> download_failed(%{url: url, error: reason})
     end
   end
 
   @doc false
   def variants, do: Map.keys(@repos)
+
+  defp download_failed(value) do
+    {:error, Image.OCR.Error.exception(reason: :download_failed, value: value)}
+  end
 end

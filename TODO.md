@@ -4,15 +4,17 @@ Work tracking for `image_ocr`. Design documents go under `plans/`, and anything 
 
 ## Open
 
-* [ ] **Errors as exceptions** — `Image.OCR.new/1`, `Image.OCR.Input` and `Image.OCR.Tessdata.Fetcher` still return bare terms such as `{:missing_traineddata, langs, datapath}`, `{:invalid_psm, psm}` and `{:unsupported_input, value}`; only language errors are an exception (`Image.OCR.LanguageError`). Changing them is breaking, so it belongs in 0.3.0 if anywhere.
-
 * [ ] **`Image.OCR.Pool.start_link/1` raises without `:name`** — a missing `:name` raises `ArgumentError` instead of returning `{:error, _}` from `start_link/1`.
+
+* [ ] **`Image.OCR.Tessdata.datapath/1` raises on a non-string `:datapath`** — `Path.expand/1` raises; `Image.OCR.new/1` now checks first, but direct callers are not protected.
 
 * [ ] **Group modules in the docs** — `docs/0` in `mix.exs` has no `groups_for_modules`, so every module lands in ExDoc's catch-all.
 
 * [ ] **0.3.0 release review** — bump `@version`, date the CHANGELOG entry, and change the README install snippet from `{:image_ocr, "~> 0.1.0"}` to the 0.3 requirement.
 
 ## Done
+
+* [x] **Errors as exceptions** — `Image.OCR`, `Image.OCR.Input`, `Image.OCR.Pool` and the trained-data downloader return `Image.OCR.Error` with a `:reason` and `:value`. 2026-12-01.
 
 * [x] **Credo, pre-commit hook and CI refresh** — `mix credo --strict` with Localize's house checks, `.githooks/pre-commit`, and a CI matrix on the latest patch of every Elixir 1.17–1.20 and OTP 26–29 pair with credo and docs on the lint row. 2026-12-01.
 

@@ -52,7 +52,9 @@ defmodule Image.OCR.Pool do
 
   * `{:ok, pid}` on success.
 
-  * `{:error, reason}` on failure.
+  * `{:error, reason}` if NimblePool cannot start; a worker that cannot
+    build its instance stops the pool with
+    `{:image_ocr_init_failed, exception}`.
 
   """
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -97,11 +99,12 @@ defmodule Image.OCR.Pool do
 
   * `{:ok, text}` on success.
 
-  * `{:error, reason}` on failure.
+  * `{:error, %Image.OCR.Error{}}` on failure. See
+    `Image.OCR.read_text/3`.
 
   """
   @spec read_text(NimblePool.pool(), Image.OCR.Input.t(), keyword()) ::
-          {:ok, String.t()} | {:error, term()}
+          {:ok, String.t()} | {:error, Image.OCR.Error.t()}
   def read_text(pool, input, options \\ []) do
     timeout = Keyword.get(options, :timeout, @default_checkout_timeout)
 
@@ -120,7 +123,7 @@ defmodule Image.OCR.Pool do
 
   """
   @spec recognize(NimblePool.pool(), Image.OCR.Input.t(), keyword()) ::
-          {:ok, [Image.OCR.word_result()]} | {:error, term()}
+          {:ok, [Image.OCR.word_result()]} | {:error, Image.OCR.Error.t()}
   def recognize(pool, input, options \\ []) do
     timeout = Keyword.get(options, :timeout, @default_checkout_timeout)
 

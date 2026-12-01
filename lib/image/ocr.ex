@@ -31,7 +31,7 @@ defmodule Image.OCR do
 
   """
 
-  alias Image.OCR.{Input, Languages, Nif, Tessdata}
+  alias Image.OCR.{Error, Input, Languages, Nif, Tessdata}
 
   @enforce_keys [:ref, :locale, :tesseract_language]
   defstruct [:ref, :locale, :tesseract_language, :datapath, :psm]
@@ -130,11 +130,9 @@ defmodule Image.OCR do
   * `{:error, %Image.OCR.LanguageError{}}` if `:locale` cannot be
     translated to a Tesseract trained-data code, or
 
-  * `{:error, {:invalid_psm, psm}}` if `:psm` is not a page-segmentation
-    mode, or
-
-  * `{:error, reason}` if Tesseract initialisation fails (commonly because
-    the trained-data file is missing).
+  * `{:error, %Image.OCR.Error{}}` with reason `:invalid_psm`,
+    `:invalid_datapath`, `:invalid_variables`, `:missing_traineddata` (the
+    most common failure), `:init_failed` or `:unknown_variable`.
 
   ### Examples
 
@@ -144,18 +142,20 @@ defmodule Image.OCR do
       {:en, "eng"}
 
   """
-  @spec new(keyword()) :: {:ok, t()} | {:error, term()}
+  @spec new(keyword()) :: {:ok, t()} | {:error, Error.t() | Image.OCR.LanguageError.t()}
   def new(options \\ []) do
     locale = Keyword.get(options, :locale, "en")
     psm = Keyword.get(options, :psm, :auto)
-    datapath = Tessdata.datapath(options)
+    variables = Keyword.get(options, :variables, [])
 
     with {:ok, resolved} <- Languages.resolve(locale),
          tess_language = tesseract_language(resolved),
          {:ok, psm_int} <- psm_value(psm),
+         {:ok, datapath} <- datapath(options),
+         {:ok, variables} <- validate_variables(variables),
          :ok <- assert_languages_installed(tess_language, datapath),
-         {:ok, ref} <- Nif.init_nif(tess_language, datapath, psm_int),
-         :ok <- apply_variables(ref, Keyword.get(options, :variables, [])) do
+         {:ok, ref} <- init(tess_language, datapath, psm_int),
+         :ok <- apply_variables(ref, variables) do
       {:ok,
        struct!(__MODULE__,
          ref: ref,
@@ -170,7 +170,51 @@ defmodule Image.OCR do
   defp psm_value(psm) do
     case Map.fetch(@psm_map, psm) do
       {:ok, psm_int} -> {:ok, psm_int}
-      :error -> {:error, {:invalid_psm, psm}}
+      :error -> {:error, Error.exception(reason: :invalid_psm, value: psm)}
+    end
+  end
+
+  defp datapath(options) do
+    case Keyword.get(options, :datapath) do
+      datapath when is_nil(datapath) or is_binary(datapath) ->
+        {:ok, Tessdata.datapath(options)}
+
+      datapath ->
+        {:error, Error.exception(reason: :invalid_datapath, value: datapath)}
+    end
+  end
+
+  defp validate_variables(variables) when is_list(variables) do
+    if Enum.all?(variables, &variable?/1) do
+      {:ok, Enum.map(variables, fn {name, value} -> {to_string(name), to_string(value)} end)}
+    else
+      {:error, Error.exception(reason: :invalid_variables, value: variables)}
+    end
+  end
+
+  defp validate_variables(variables) do
+    {:error, Error.exception(reason: :invalid_variables, value: variables)}
+  end
+
+  defp variable?({name, value}) when is_atom(name) or is_binary(name) do
+    is_binary(value) or is_number(value) or (is_atom(value) and not is_nil(value))
+  end
+
+  defp variable?(_other) do
+    false
+  end
+
+  defp init(language, datapath, psm_int) do
+    case Nif.init_nif(language, datapath, psm_int) do
+      {:ok, ref} ->
+        {:ok, ref}
+
+      {:error, :invalid_datapath} ->
+        {:error, Error.exception(reason: :invalid_datapath, value: datapath)}
+
+      {:error, _reason} ->
+        value = %{language: language, datapath: datapath}
+        {:error, Error.exception(reason: :init_failed, value: value)}
     end
   end
 
@@ -195,7 +239,9 @@ defmodule Image.OCR do
 
   * `{:ok, text}` on success, where `text` is the recognised UTF-8 string.
 
-  * `{:error, reason}` on failure.
+  * `{:error, %Image.OCR.Error{}}` if `instance` is not an `%Image.OCR{}`,
+    the input cannot be loaded, or Tesseract cannot recognise it. See
+    `Image.OCR.Error` for the reasons.
 
   ### Examples
 
@@ -207,8 +253,10 @@ defmodule Image.OCR do
       {:ok, text}  = Image.OCR.read_text(ocr, image)
 
   """
-  @spec read_text(t(), Input.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
-  def read_text(%__MODULE__{ref: ref}, input, _options \\ []) do
+  @spec read_text(t(), Input.t(), keyword()) :: {:ok, String.t()} | {:error, Error.t()}
+  def read_text(instance, input, options \\ [])
+
+  def read_text(%__MODULE__{ref: ref}, input, _options) do
     with {:ok, image} <- Input.to_vimage(input),
          {:ok, buf} <- Input.to_pixel_buffer(image),
          {:ok, text} <-
@@ -219,9 +267,14 @@ defmodule Image.OCR do
              buf.height,
              buf.bytes_per_pixel,
              buf.bytes_per_line
-           ) do
+           )
+           |> recognised() do
       {:ok, String.trim_trailing(text)}
     end
+  end
+
+  def read_text(instance, _input, _options) do
+    invalid_instance(instance)
   end
 
   @doc """
@@ -242,10 +295,12 @@ defmodule Image.OCR do
 
   * `{:ok, text}` on success.
 
-  * `{:error, reason}` on failure.
+  * `{:error, exception}` where `exception` is any error `new/1` or
+    `read_text/3` returns.
 
   """
-  @spec quick_read(Input.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  @spec quick_read(Input.t(), keyword()) ::
+          {:ok, String.t()} | {:error, Error.t() | Image.OCR.LanguageError.t()}
   def quick_read(input, options \\ []) do
     with {:ok, instance} <- new(options) do
       read_text(instance, input)
@@ -269,22 +324,39 @@ defmodule Image.OCR do
   * `{:ok, [word_result]}` where each entry is a map with `:text`,
     `:confidence` (0–100), and `:bbox` (`{x1, y1, x2, y2}`) keys.
 
-  * `{:error, reason}` on failure.
+  * `{:error, %Image.OCR.Error{}}` if `instance` is not an `%Image.OCR{}`,
+    the input cannot be loaded, or Tesseract cannot recognise it. See
+    `Image.OCR.Error` for the reasons.
 
   """
-  @spec recognize(t(), Input.t(), keyword()) :: {:ok, [word_result()]} | {:error, term()}
-  def recognize(%__MODULE__{ref: ref}, input, _options \\ []) do
+  @spec recognize(t(), Input.t(), keyword()) :: {:ok, [word_result()]} | {:error, Error.t()}
+  def recognize(instance, input, options \\ [])
+
+  def recognize(%__MODULE__{ref: ref}, input, _options) do
     with {:ok, image} <- Input.to_vimage(input),
          {:ok, buf} <- Input.to_pixel_buffer(image) do
-      Nif.recognize_with_boxes_nif(
-        ref,
+      ref
+      |> Nif.recognize_with_boxes_nif(
         buf.pixels,
         buf.width,
         buf.height,
         buf.bytes_per_pixel,
         buf.bytes_per_line
       )
+      |> recognised()
     end
+  end
+
+  def recognize(instance, _input, _options) do
+    invalid_instance(instance)
+  end
+
+  defp recognised({:ok, _result} = result) do
+    result
+  end
+
+  defp recognised(error) do
+    recognition_error(error)
   end
 
   @doc """
@@ -305,17 +377,34 @@ defmodule Image.OCR do
       |> Enum.reject(&File.exists?(Path.join(datapath, &1 <> ".traineddata")))
 
     case missing do
-      [] -> :ok
-      langs -> {:error, {:missing_traineddata, langs, datapath}}
+      [] ->
+        :ok
+
+      languages ->
+        value = %{languages: languages, datapath: datapath}
+        {:error, Error.exception(reason: :missing_traineddata, value: value)}
     end
   end
 
-  defp apply_variables(_ref, []), do: :ok
+  defp apply_variables(_ref, []) do
+    :ok
+  end
 
-  defp apply_variables(ref, [{key, value} | rest]) do
-    case Nif.set_variable_nif(ref, to_string(key), to_string(value)) do
-      :ok -> apply_variables(ref, rest)
-      error -> error
+  defp apply_variables(ref, [{name, value} | rest]) do
+    case Nif.set_variable_nif(ref, name, value) do
+      :ok ->
+        apply_variables(ref, rest)
+
+      {:error, :unknown_variable} ->
+        {:error, Error.exception(reason: :unknown_variable, value: {name, value})}
     end
+  end
+
+  defp recognition_error({:error, reason}) when is_atom(reason) do
+    {:error, Error.exception(reason: reason)}
+  end
+
+  defp invalid_instance(instance) do
+    {:error, Error.exception(reason: :invalid_instance, value: instance)}
   end
 end

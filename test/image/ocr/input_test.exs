@@ -17,7 +17,17 @@ defmodule Image.OCR.InputTest do
 
     test "rejects a list that is not chardata" do
       for charlist <- [[:a], [-1], [0xD800], [0x110000], [1.5], [<<0xFF>>], [?a | ?b]] do
-        assert Input.to_vimage(charlist) == {:error, {:unsupported_input, :invalid_charlist}}
+        assert {:error, %Image.OCR.Error{reason: :unsupported_input, value: ^charlist}} =
+                 Input.to_vimage(charlist)
+      end
+    end
+  end
+
+  describe "to_pixel_buffer/1" do
+    test "rejects something that is not an image" do
+      for input <- [nil, "x", 42] do
+        assert {:error, %Image.OCR.Error{reason: :unsupported_input, value: ^input}} =
+                 Input.to_pixel_buffer(input)
       end
     end
   end

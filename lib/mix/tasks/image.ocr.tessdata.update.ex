@@ -53,8 +53,8 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Update do
         tag = if changed?, do: "updated", else: "unchanged"
         Mix.shell().info("  ✓ #{lang} (#{tag})")
 
-      {:error, reason} ->
-        Mix.shell().error("  ✗ #{lang}: #{inspect(reason)}")
+      {:error, exception} ->
+        Mix.shell().error("  ✗ #{lang}: #{Exception.message(exception)}")
     end
   end
 end

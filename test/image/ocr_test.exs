@@ -3,6 +3,8 @@ defmodule Image.OCRTest do
 
   import Image.OCR.TestFixtures
 
+  alias Image.OCR.Error
+
   describe "tesseract_version/0" do
     test "returns a 5.x version string" do
       version = Image.OCR.tesseract_version()
@@ -32,11 +34,13 @@ defmodule Image.OCRTest do
     end
 
     test "reports an unknown trained-data name as missing" do
-      assert {:error, {:missing_traineddata, ["qq"], _}} = Image.OCR.new(locale: "qq")
+      assert {:error, %Error{reason: :missing_traineddata, value: %{languages: ["qq"]}}} =
+               Image.OCR.new(locale: "qq")
     end
 
     test "records each component of a compound locale" do
-      assert {:error, {:missing_traineddata, ["fra"], _}} = Image.OCR.new(locale: "en+fr")
+      assert {:error, %Error{reason: :missing_traineddata, value: %{languages: ["fra"]}}} =
+               Image.OCR.new(locale: "en+fr")
     end
 
     test "rejects a locale that is not a non-empty string or atom" do
@@ -56,12 +60,27 @@ defmodule Image.OCRTest do
     end
 
     test "errors on missing trained-data" do
-      assert {:error, {:missing_traineddata, ["fra"], _}} = Image.OCR.new(locale: "fr")
+      assert {:error, %Error{reason: :missing_traineddata} = error} = Image.OCR.new(locale: "fr")
+      assert %{languages: ["fra"], datapath: datapath} = error.value
+      assert is_binary(datapath)
+      assert Exception.message(error) =~ "mix image.ocr.tessdata.add"
+    end
+
+    test "errors on a datapath that is not a string" do
+      for datapath <- [42, :tessdata, ~c"/tmp"] do
+        assert {:error, %Error{reason: :invalid_datapath, value: ^datapath}} =
+                 Image.OCR.new(datapath: datapath)
+      end
+    end
+
+    test "reports trained data missing from an empty datapath" do
+      assert {:error, %Error{reason: :missing_traineddata, value: %{languages: ["eng"]}}} =
+               Image.OCR.new(datapath: System.tmp_dir!())
     end
 
     test "errors on invalid psm" do
       for psm <- [:nonsense, nil, 3, "auto"] do
-        assert {:error, {:invalid_psm, ^psm}} = Image.OCR.new(psm: psm)
+        assert {:error, %Error{reason: :invalid_psm, value: ^psm}} = Image.OCR.new(psm: psm)
       end
     end
 
@@ -70,8 +89,22 @@ defmodule Image.OCRTest do
     end
 
     test "rejects unknown variables" do
-      assert {:error, :unknown_variable} =
+      assert {:error, %Error{reason: :unknown_variable} = error} =
                Image.OCR.new(variables: [definitely_not_a_real_variable: "x"])
+
+      assert error.value == {"definitely_not_a_real_variable", "x"}
+    end
+
+    test "accepts string names and number values" do
+      assert {:ok, _} = Image.OCR.new(variables: [{"tessedit_char_whitelist", "abc"}])
+      assert {:ok, _} = Image.OCR.new(variables: [textord_min_xheight: 10])
+    end
+
+    test "rejects variables that are not a keyword list of simple values" do
+      for variables <- [:nope, "x=1", [1, 2], [x: nil], [x: %{}], [x: [1]], [{1, "x"}], %{x: 1}] do
+        assert {:error, %Error{reason: :invalid_variables, value: ^variables}} =
+                 Image.OCR.new(variables: variables)
+      end
     end
   end
 
@@ -101,7 +134,27 @@ defmodule Image.OCRTest do
     end
 
     test "rejects unsupported input", %{ocr: ocr} do
-      assert {:error, {:unsupported_input, _}} = Image.OCR.read_text(ocr, 42)
+      for input <- [42, nil, %{}, "abc"] do
+        assert {:error, %Error{reason: :unsupported_input, value: ^input}} =
+                 Image.OCR.read_text(ocr, input)
+      end
+    end
+
+    test "reports bytes libvips cannot load", %{ocr: ocr} do
+      assert {:error, %Error{reason: :image_load_failed, value: detail}} =
+               Image.OCR.read_text(ocr, "not an image at all")
+
+      assert is_binary(detail)
+    end
+
+    test "rejects an instance that is not an %Image.OCR{}" do
+      for instance <- [nil, %{}, "ocr"] do
+        assert {:error, %Error{reason: :invalid_instance, value: ^instance}} =
+                 Image.OCR.read_text(instance, text_image("x"))
+
+        assert {:error, %Error{reason: :invalid_instance}} =
+                 Image.OCR.recognize(instance, text_image("x"))
+      end
     end
   end
 
