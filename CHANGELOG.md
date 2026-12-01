@@ -9,7 +9,13 @@
 
 * `Image.OCR.new/1` returns that error for a bad `:locale`, and `{:error, {:invalid_psm, psm}}` for a bad `:psm`, instead of raising.
 
-* The optional `:localize` dependency is now `~> 1.11`; Localize 0.x is no longer supported.
+* `:localize` is now a required dependency at `~> 1.11`. Every locale is validated as a `Localize.LanguageTag`, with CLDR likely subtags, so `"zh"` now means Simplified Chinese instead of being rejected.
+
+* `Image.OCR.new/1` records `ocr.locale` as a list of resolved components (language tags or trained-data codes) instead of the caller's string.
+
+### Fixed
+
+* `"ku"` now selects `kmr` and `"tl"` selects `fil`; the `kur` and (outside the legacy repository) `tgl` trained data do not exist. A trained-data name containing a path separator is refused.
 
 ## [0.2.0] 2026-05-04
 

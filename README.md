@@ -99,28 +99,15 @@ For per-word output with confidence and bounding boxes, use `Image.OCR.recognize
 
 The `:locale` option (and the mix-task language arguments) accept:
 
-* **ISO 639-1** two-letter codes — `"en"`, `:en`, `"fr"`, `:de`, `"ja"`.
+* **Locales** — `"en"`, `:fr`, `"en-US"`, `"pt_BR"`, `"zh-Hant-TW"`, `"sr-Latn"`, or a `Localize.LanguageTag` struct. Each is validated with [Localize](https://hex.pm/packages/localize), which adds CLDR's likely subtags, and its language and script select the trained data. `"zh"` and `"zh-CN"` give Simplified Chinese, `"zh-TW"` and `"zh-HK"` Traditional, and a bare `"sr"` Cyrillic Serbian. The territory is ignored, since Tesseract does not distinguish by territory.
 
-* **BCP-47** tags for region- or script-specific variants — `"zh-Hans"` (Simplified Chinese), `"zh-Hant"` (Traditional), `"sr-Latn"` (Serbian in Latin script), `"az-Cyrl"`. The built-in table covers the common cases.
+* **Tesseract trained-data codes** verbatim — `"eng"`, `"chi_sim"`, `"frk"` (German Fraktur), `"osd"` (orientation and script detection), `"script/Latin"`. Tesseract's published codes are matched before locales, since some of them (`"frk"`, `"osd"`) are also language codes with another meaning.
 
-* **Any BCP-47 locale** — `"en-US"`, `"fr-CA"`, `"zh-Hans-CN"`, `"sr-Latn-RS"` — when the optional [`:localize`](https://hex.pm/packages/localize) dependency is installed. With Localize, the locale is parsed and the language + script subtags are used to pick the right Tesseract trained data; territory subtags are ignored (Tesseract doesn't differentiate by territory).
-
-* **Tesseract codes** verbatim — `"frk"` (German Fraktur), `"osd"` (orientation/script detection), `"script/Latin"`.
+* **Custom trained-data names** — any other name of letters, digits and underscores, such as `"mymodel"`, is passed through; `Image.OCR.new/1` reports it if the file is not installed.
 
 * **`+`-joined combinations** — `"en+fr"`, `"chi_sim+eng"`, `"ja+en"`.
 
-`"zh"` on its own is rejected as ambiguous — use `"zh-Hans"` or `"zh-Hant"`. See `Image.OCR.Languages` for the full mapping table.
-
-To enable BCP-47 parsing add Localize to your project:
-
-```elixir
-def deps do
-  [
-    {:image_ocr, "~> 0.1.0"},
-    {:localize, "~> 1.11"}
-  ]
-end
-```
+An identifier that cannot be translated returns `{:error, %Image.OCR.LanguageError{}}`. See [`Image.OCR.Languages`](https://hexdocs.pm/image_ocr/Image.OCR.Languages.html) for the details.
 
 ## Concurrency
 

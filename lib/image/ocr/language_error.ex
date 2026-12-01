@@ -12,20 +12,11 @@ defmodule Image.OCR.LanguageError do
 
   * `:reason` is one of:
 
-    * `:ambiguous` — a Chinese locale with no script subtag.
-
-    * `:unknown` — a two-letter code that is not a known ISO 639-1 code.
-
-    * `:unparseable` — a hyphenated identifier that is not a valid BCP-47
-      tag.
-
-    * `:no_mapping` — a valid BCP-47 tag whose language has no Tesseract
+    * `:no_mapping` — a valid locale whose language has no Tesseract
       trained data.
 
-    * `:localize_required` — a BCP-47 tag that only the optional
-      `:localize` dependency can parse.
-
-    * `:invalid` — a value that is not a non-empty string or atom.
+    * `:invalid` — a value that is not a locale, a trained-data name or a
+      `+`-joined combination of them.
 
   * `:message` is a human-readable description.
 
@@ -33,8 +24,7 @@ defmodule Image.OCR.LanguageError do
 
   defexception [:locale, :reason, :message]
 
-  @type reason ::
-          :ambiguous | :unknown | :unparseable | :no_mapping | :localize_required | :invalid
+  @type reason :: :no_mapping | :invalid
 
   @type t :: %__MODULE__{locale: term(), reason: reason(), message: String.t()}
 
@@ -50,29 +40,12 @@ defmodule Image.OCR.LanguageError do
     )
   end
 
-  defp message(:ambiguous, locale) do
-    "ambiguous Chinese locale #{inspect(locale)} — use \"zh-Hans\" (Simplified) " <>
-      "or \"zh-Hant\" (Traditional)"
-  end
-
-  defp message(:unknown, locale) do
-    "unknown ISO 639-1 locale: #{inspect(locale)}"
-  end
-
-  defp message(:unparseable, locale) do
-    "unparseable BCP-47 locale: #{inspect(locale)}"
-  end
-
   defp message(:no_mapping, locale) do
     "no Tesseract trained-data mapping for locale #{inspect(locale)}"
   end
 
-  defp message(:localize_required, locale) do
-    "unknown BCP-47 locale: #{inspect(locale)}. Add the optional `:localize` " <>
-      "dependency for full BCP-47 support."
-  end
-
   defp message(:invalid, locale) do
-    "invalid language identifier: #{inspect(locale)}. Expected a non-empty string or atom."
+    "invalid language identifier: #{inspect(locale)}. Expected a locale, a trained-data " <>
+      "name, or a +-joined combination of them."
   end
 end

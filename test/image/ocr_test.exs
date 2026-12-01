@@ -12,33 +12,31 @@ defmodule Image.OCRTest do
   end
 
   describe "new/1" do
-    test "creates an instance with default options (ISO 639-1)" do
+    test "creates an instance with default options" do
       assert {:ok, ocr} = Image.OCR.new()
-      assert ocr.locale == "en"
+      assert [%Localize.LanguageTag{language: :en}] = ocr.locale
       assert ocr.tesseract_language == "eng"
       assert ocr.psm == :auto
       assert is_reference(ocr.ref)
     end
 
-    test "accepts an ISO 639-1 atom" do
-      assert {:ok, ocr} = Image.OCR.new(locale: :en)
-      assert ocr.locale == "en"
-      assert ocr.tesseract_language == "eng"
-    end
-
     test "passes through Tesseract codes verbatim" do
       assert {:ok, ocr} = Image.OCR.new(locale: "eng")
-      assert ocr.locale == "eng"
+      assert ocr.locale == ["eng"]
       assert ocr.tesseract_language == "eng"
     end
 
-    test "rejects unknown ISO 639-1 codes" do
-      assert {:error, %Image.OCR.LanguageError{reason: :unknown}} = Image.OCR.new(locale: "qq")
+    test "rejects a locale with no trained data" do
+      assert {:error, %Image.OCR.LanguageError{reason: :no_mapping}} =
+               Image.OCR.new(locale: "qtz")
     end
 
-    test "rejects ambiguous zh" do
-      assert {:error, %Image.OCR.LanguageError{reason: :ambiguous}} =
-               Image.OCR.new(locale: "zh")
+    test "reports an unknown trained-data name as missing" do
+      assert {:error, {:missing_traineddata, ["qq"], _}} = Image.OCR.new(locale: "qq")
+    end
+
+    test "records each component of a compound locale" do
+      assert {:error, {:missing_traineddata, ["fra"], _}} = Image.OCR.new(locale: "en+fr")
     end
 
     test "rejects a locale that is not a non-empty string or atom" do
@@ -48,9 +46,13 @@ defmodule Image.OCRTest do
       end
     end
 
-    test "accepts an atom locale and records it as a string" do
-      assert {:ok, ocr} = Image.OCR.new(locale: :en)
-      assert ocr.locale == "en"
+    test "records an atom or string locale as a language tag" do
+      for locale <- [:en, "en", "en-US", Localize.LanguageTag.new!("en")] do
+        assert {:ok, %Image.OCR{locale: [%Localize.LanguageTag{language: :en}]} = ocr} =
+                 Image.OCR.new(locale: locale)
+
+        assert ocr.tesseract_language == "eng"
+      end
     end
 
     test "errors on missing trained-data" do

@@ -5,24 +5,27 @@ defmodule Image.OCR.Languages do
 
   All public `Image.OCR` and mix-task language arguments accept any of:
 
-  * An ISO 639-1 two-letter code, as a string or atom: `"en"`, `:en`,
-    `"fr"`, `:de`.
+  * A locale, as a string, an atom or a `t:Localize.LanguageTag.t/0`:
+    `"en"`, `:fr`, `"en-US"`, `"pt_BR"`, `"zh-Hant-TW"`, `"sr-Latn"`. The
+    locale is validated with `Localize.LanguageTag.new/1`, which adds the
+    likely subtags, so `"zh"` resolves to Simplified Chinese and `"zh-HK"`
+    to Traditional Chinese exactly as CLDR defines them. Its language and
+    script subtags then select the trained data; the territory is ignored,
+    since Tesseract does not distinguish by territory.
 
-  * A BCP-47 tag for region- or script-specific variants where ISO 639-1
-    alone is ambiguous: `"zh-Hans"`, `"zh-Hant"`, `"sr-Latn"`,
-    `"az-Cyrl"`.
+  * One of Tesseract's published trained-data codes, passed through
+    verbatim: `"eng"`, `"chi_sim"`, `"frk"` (German Fraktur), `"osd"`
+    (orientation and script detection), `"script/Latin"`. These are matched
+    before any locale, because several of them (`"frk"`, `"osd"`) are also
+    valid language codes with a different meaning.
 
-  * A Tesseract trained-data code passed through verbatim, for languages or
-    artefacts ISO 639-1 cannot express: `"eng"`, `"chi_sim"`, `"frk"`
-    (German Fraktur), `"osd"` (orientation/script detection),
-    `"script/Latin"`.
+  * The name of any other trained-data file, such as a custom-trained
+    `"mymodel"`, made of letters, digits and underscores, optionally
+    prefixed by `script/`. Such a name is passed through, and
+    `Image.OCR.new/1` reports it if the file is not installed.
 
-  * A `+`-joined combination of any of the above: `"en+fr"`, `"chi_sim+eng"`.
-
-  ## Ambiguous codes
-
-  ISO 639-1 `zh` does not specify a script and is rejected — use `"zh-Hans"`
-  for Simplified Chinese or `"zh-Hant"` for Traditional Chinese.
+  * A `+`-joined combination of any of the above: `"en+fr"`,
+    `"chi_sim+eng"`.
 
   ## Errors
 
@@ -32,115 +35,181 @@ defmodule Image.OCR.Languages do
   """
 
   alias Image.OCR.LanguageError
+  alias Localize.LanguageTag
 
-  # Unambiguous ISO 639-1 → Tesseract code mappings.
-  @iso639_1 %{
-    "af" => "afr",
-    "am" => "amh",
-    "ar" => "ara",
-    "as" => "asm",
-    "az" => "aze",
-    "be" => "bel",
-    "bg" => "bul",
-    "bn" => "ben",
-    "bo" => "bod",
-    "bs" => "bos",
-    "ca" => "cat",
-    "cs" => "ces",
-    "cy" => "cym",
-    "da" => "dan",
-    "de" => "deu",
-    "dz" => "dzo",
-    "el" => "ell",
-    "en" => "eng",
-    "eo" => "epo",
-    "es" => "spa",
-    "et" => "est",
-    "eu" => "eus",
-    "fa" => "fas",
-    "fi" => "fin",
-    "fr" => "fra",
-    "ga" => "gle",
-    "gd" => "gla",
-    "gl" => "glg",
-    "gu" => "guj",
-    "he" => "heb",
-    "hi" => "hin",
-    "hr" => "hrv",
-    "hu" => "hun",
-    "hy" => "hye",
-    "id" => "ind",
-    "is" => "isl",
-    "it" => "ita",
-    "iu" => "iku",
-    "ja" => "jpn",
-    "jv" => "jav",
-    "ka" => "kat",
-    "kk" => "kaz",
-    "km" => "khm",
-    "kn" => "kan",
-    "ko" => "kor",
-    "ku" => "kur",
-    "ky" => "kir",
-    "la" => "lat",
-    "lo" => "lao",
-    "lt" => "lit",
-    "lv" => "lav",
-    "mk" => "mkd",
-    "ml" => "mal",
-    "mn" => "mon",
-    "mr" => "mar",
-    "ms" => "msa",
-    "mt" => "mlt",
-    "my" => "mya",
-    "ne" => "nep",
-    "nl" => "nld",
-    "no" => "nor",
-    "or" => "ori",
-    "pa" => "pan",
-    "pl" => "pol",
-    "ps" => "pus",
-    "pt" => "por",
-    "ro" => "ron",
-    "ru" => "rus",
-    "si" => "sin",
-    "sk" => "slk",
-    "sl" => "slv",
-    "sq" => "sqi",
-    "sr" => "srp",
-    "sv" => "swe",
-    "sw" => "swa",
-    "ta" => "tam",
-    "te" => "tel",
-    "tg" => "tgk",
-    "th" => "tha",
-    "ti" => "tir",
-    "tk" => "tuk",
-    "tl" => "tgl",
-    "tr" => "tur",
-    "ug" => "uig",
-    "uk" => "ukr",
-    "ur" => "urd",
-    "uz" => "uzb",
-    "vi" => "vie",
-    "yi" => "yid",
-    "yo" => "yor"
+  # Every trained-data code published in tesseract-ocr's `tessdata`,
+  # `tessdata_best` and `tessdata_fast` repositories. These are file
+  # names, not locales, and are matched exactly.
+  @tesseract_codes ~w(
+    afr amh ara asm aze aze_cyrl bel ben bod bos bre bul cat ceb ces
+    chi_sim chi_sim_vert chi_tra chi_tra_vert chr cos cym dan dan_frak deu
+    deu_frak deu_latf div dzo ell eng enm epo equ est eus fao fas fil fin
+    fra frk frm fry gla gle glg grc guj hat heb hin hrv hun hye iku ind isl
+    ita ita_old jav jpn jpn_vert kan kat kat_old kaz khm kir kmr kor
+    kor_vert lao lat lav lit ltz mal mar mkd mlt mon mri msa mya nep nld nor
+    oci ori osd pan pol por pus que ron rus san sin slk slk_frak slv snd spa
+    spa_old sqi srp srp_latn sun swa swe syr tam tat tel tgk tgl tha tir ton
+    tur uig ukr urd uzb uzb_cyrl vie yid yor
+  )
+
+  @tesseract_scripts ~w(
+    Arabic Armenian Bengali Canadian_Aboriginal Cherokee Cyrillic Devanagari
+    Ethiopic Fraktur Georgian Greek Gujarati Gurmukhi HanS HanS_vert HanT
+    HanT_vert Hangul Hangul_vert Hebrew Japanese Japanese_vert Kannada Khmer
+    Lao Latin Malayalam Myanmar Oriya Sinhala Syriac Tamil Telugu Thaana
+    Thai Tibetan Vietnamese
+  )
+
+  @known_codes MapSet.new(@tesseract_codes ++ Enum.map(@tesseract_scripts, &("script/" <> &1)))
+
+  # A trained-data file name that is neither a published code nor a
+  # locale: letters, digits and underscores, optionally under `script/`.
+  # Anything else (a path separator, `..`, a hyphen) is refused, so a
+  # caller-supplied value cannot name a file outside the data directory.
+  @trained_data_name ~r/\A(?:script\/)?[A-Za-z0-9_]+\z/
+
+  # Trained data chosen by a locale's language and script subtags, for the
+  # languages Tesseract trains per script. Looked up before the
+  # language-only table.
+  @by_language_and_script %{
+    {:zh, :Hans} => "chi_sim",
+    {:zh, :Hant} => "chi_tra",
+    {:sr, :Cyrl} => "srp",
+    {:sr, :Latn} => "srp_latn",
+    {:az, :Cyrl} => "aze_cyrl",
+    {:uz, :Cyrl} => "uzb_cyrl",
+    {:de, :Latf} => "deu_latf"
   }
 
-  # BCP-47 region/script tags for cases where ISO 639-1 alone is ambiguous.
-  @bcp47 %{
-    "zh-Hans" => "chi_sim",
-    "zh-CN" => "chi_sim",
-    "zh-Hant" => "chi_tra",
-    "zh-TW" => "chi_tra",
-    "zh-HK" => "chi_tra",
-    "sr-Cyrl" => "srp",
-    "sr-Latn" => "srp_latn",
-    "az-Cyrl" => "aze_cyrl",
-    "uz-Cyrl" => "uzb_cyrl"
+  # Trained data chosen by a locale's language subtag alone. Chinese is
+  # absent on purpose: it is only ever chosen with its script.
+  @by_language %{
+    af: "afr",
+    am: "amh",
+    ar: "ara",
+    as: "asm",
+    az: "aze",
+    be: "bel",
+    bg: "bul",
+    bn: "ben",
+    bo: "bod",
+    br: "bre",
+    bs: "bos",
+    ca: "cat",
+    ceb: "ceb",
+    chr: "chr",
+    co: "cos",
+    cs: "ces",
+    cy: "cym",
+    da: "dan",
+    de: "deu",
+    dv: "div",
+    dz: "dzo",
+    el: "ell",
+    en: "eng",
+    enm: "enm",
+    eo: "epo",
+    es: "spa",
+    et: "est",
+    eu: "eus",
+    fa: "fas",
+    fi: "fin",
+    fil: "fil",
+    fo: "fao",
+    fr: "fra",
+    frm: "frm",
+    fy: "fry",
+    ga: "gle",
+    gd: "gla",
+    gl: "glg",
+    grc: "grc",
+    gu: "guj",
+    he: "heb",
+    hi: "hin",
+    hr: "hrv",
+    ht: "hat",
+    hu: "hun",
+    hy: "hye",
+    id: "ind",
+    is: "isl",
+    it: "ita",
+    iu: "iku",
+    ja: "jpn",
+    jv: "jav",
+    ka: "kat",
+    kk: "kaz",
+    km: "khm",
+    kn: "kan",
+    ko: "kor",
+    ku: "kmr",
+    ky: "kir",
+    la: "lat",
+    lb: "ltz",
+    lo: "lao",
+    lt: "lit",
+    lv: "lav",
+    mi: "mri",
+    mk: "mkd",
+    ml: "mal",
+    mn: "mon",
+    mr: "mar",
+    ms: "msa",
+    mt: "mlt",
+    my: "mya",
+    nb: "nor",
+    ne: "nep",
+    nl: "nld",
+    nn: "nor",
+    no: "nor",
+    oc: "oci",
+    or: "ori",
+    pa: "pan",
+    pl: "pol",
+    ps: "pus",
+    pt: "por",
+    qu: "que",
+    ro: "ron",
+    ru: "rus",
+    sa: "san",
+    sd: "snd",
+    si: "sin",
+    sk: "slk",
+    sl: "slv",
+    sq: "sqi",
+    sr: "srp",
+    su: "sun",
+    sv: "swe",
+    sw: "swa",
+    syr: "syr",
+    ta: "tam",
+    te: "tel",
+    tg: "tgk",
+    th: "tha",
+    ti: "tir",
+    tl: "fil",
+    to: "ton",
+    tr: "tur",
+    tt: "tat",
+    ug: "uig",
+    uk: "ukr",
+    ur: "urd",
+    uz: "uzb",
+    vi: "vie",
+    yi: "yid",
+    yo: "yor"
   }
 
-  @reverse for {k, v} <- @iso639_1, into: %{}, do: {v, k}
+  @reverse for {language, code} <- @by_language,
+               language not in [:nb, :nn, :tl],
+               into: %{},
+               do: {code, Atom.to_string(language)}
+
+  @typedoc """
+  One component of a language identifier once resolved: a validated
+  `t:Localize.LanguageTag.t/0` for a locale, or the trained-data code for
+  a component given as one.
+  """
+  @type component :: LanguageTag.t() | String.t()
 
   @doc """
   Translates a user-supplied language identifier to the corresponding
@@ -151,25 +220,26 @@ defmodule Image.OCR.Languages do
 
   ### Arguments
 
-  * `code` is a string or atom describing one or more languages. See the
-    moduledoc for the accepted forms.
+  * `code` is a string, an atom or a `t:Localize.LanguageTag.t/0`
+    describing one or more languages. See the moduledoc for the accepted
+    forms.
 
   ### Returns
 
   * `{:ok, tesseract_code}` where `tesseract_code` is a string such as
     `"eng"`, `"chi_sim+eng"` or `"frk"`, or
 
-  * `{:error, %Image.OCR.LanguageError{}}` when the identifier is
-    ambiguous, unknown, unparseable, has no Tesseract mapping, or is not a
-    non-empty string or atom.
+  * `{:error, %Image.OCR.LanguageError{}}` when a locale's language has
+    no Tesseract trained data, or the identifier is not a locale, a
+    trained-data name or a `+`-joined combination of them.
 
   ### Examples
 
       iex> Image.OCR.Languages.to_tesseract(:en)
       {:ok, "eng"}
 
-      iex> Image.OCR.Languages.to_tesseract("zh-Hans")
-      {:ok, "chi_sim"}
+      iex> Image.OCR.Languages.to_tesseract("zh-HK")
+      {:ok, "chi_tra"}
 
       iex> Image.OCR.Languages.to_tesseract("en+fr")
       {:ok, "eng+fra"}
@@ -177,32 +247,18 @@ defmodule Image.OCR.Languages do
       iex> Image.OCR.Languages.to_tesseract("frk")
       {:ok, "frk"}
 
-      iex> {:error, error} = Image.OCR.Languages.to_tesseract("zh")
+      iex> {:error, error} = Image.OCR.Languages.to_tesseract("qtz")
       iex> error.reason
-      :ambiguous
+      :no_mapping
 
   """
-  @spec to_tesseract(atom() | String.t()) :: {:ok, String.t()} | {:error, LanguageError.t()}
-  def to_tesseract(:"" = code) do
-    {:error, LanguageError.exception(locale: code, reason: :invalid)}
-  end
-
-  def to_tesseract(code) when is_atom(code) and not is_nil(code) and not is_boolean(code) do
-    to_tesseract(Atom.to_string(code))
-  end
-
-  def to_tesseract(code) when is_binary(code) do
-    case String.split(code, "+", trim: true) do
-      [] ->
-        {:error, LanguageError.exception(locale: code, reason: :invalid)}
-
-      [_ | _] = components ->
-        translate_all(components)
-    end
-  end
-
+  @spec to_tesseract(atom() | String.t() | LanguageTag.t()) ::
+          {:ok, String.t()} | {:error, LanguageError.t()}
   def to_tesseract(code) do
-    {:error, LanguageError.exception(locale: code, reason: :invalid)}
+    case resolve(code) do
+      {:ok, resolved} -> {:ok, join_codes(resolved)}
+      {:error, _exception} = error -> error
+    end
   end
 
   @doc """
@@ -211,8 +267,9 @@ defmodule Image.OCR.Languages do
 
   ### Arguments
 
-  * `code` is a string or atom describing one or more languages. See the
-    moduledoc for the accepted forms.
+  * `code` is a string, an atom or a `t:Localize.LanguageTag.t/0`
+    describing one or more languages. See the moduledoc for the accepted
+    forms.
 
   ### Returns
 
@@ -227,7 +284,7 @@ defmodule Image.OCR.Languages do
       "srp_latn"
 
   """
-  @spec to_tesseract!(atom() | String.t()) :: String.t() | no_return()
+  @spec to_tesseract!(atom() | String.t() | LanguageTag.t()) :: String.t() | no_return()
   def to_tesseract!(code) do
     case to_tesseract(code) do
       {:ok, tesseract_code} -> tesseract_code
@@ -261,142 +318,96 @@ defmodule Image.OCR.Languages do
     Map.get(@reverse, tess_code, tess_code)
   end
 
+  # Resolves an identifier into `{component, tesseract_code}` pairs, one
+  # per `+`-joined component, for `Image.OCR.new/1` to record.
   @doc false
-  def known_iso639_1 do
-    Map.keys(@iso639_1)
+  @spec resolve(term()) :: {:ok, [{component(), String.t()}, ...]} | {:error, LanguageError.t()}
+  def resolve(%LanguageTag{} = tag) do
+    case tesseract_code_for(tag) do
+      {:ok, tesseract_code} -> {:ok, [{tag, tesseract_code}]}
+      :error -> {:error, LanguageError.exception(locale: tag, reason: :no_mapping)}
+    end
   end
 
-  @doc false
-  def known_bcp47 do
-    Map.keys(@bcp47)
+  def resolve(code) when is_atom(code) and code not in [nil, true, false, :""] do
+    resolve(Atom.to_string(code))
   end
 
-  defp translate_all(components) do
+  def resolve(code) when is_binary(code) do
+    case String.split(code, "+", trim: true) do
+      [] ->
+        {:error, LanguageError.exception(locale: code, reason: :invalid)}
+
+      [_ | _] = components ->
+        resolve_all(components)
+    end
+  end
+
+  def resolve(code) do
+    {:error, LanguageError.exception(locale: code, reason: :invalid)}
+  end
+
+  defp resolve_all(components) do
     components
-    |> Enum.reduce_while({:ok, []}, &translate_component/2)
-    |> join_components()
+    |> Enum.reduce_while({:ok, []}, &resolve_component/2)
+    |> reverse_resolved()
   end
 
-  defp translate_component(component, {:ok, translated}) do
-    case translate_one(component) do
-      {:ok, tesseract_code} -> {:cont, {:ok, [tesseract_code | translated]}}
+  defp resolve_component(component, {:ok, resolved}) do
+    case resolve_one(component) do
+      {:ok, pair} -> {:cont, {:ok, [pair | resolved]}}
       {:error, _exception} = error -> {:halt, error}
     end
   end
 
-  defp join_components({:ok, translated}) do
-    {:ok,
-     translated
-     |> Enum.reverse()
-     |> Enum.join("+")}
+  defp reverse_resolved({:ok, resolved}) do
+    {:ok, Enum.reverse(resolved)}
   end
 
-  defp join_components(error) do
+  defp reverse_resolved(error) do
     error
   end
 
-  defp translate_one(code) do
-    cond do
-      Map.has_key?(@bcp47, code) ->
-        Map.fetch(@bcp47, code)
+  defp join_codes(resolved) do
+    Enum.map_join(resolved, "+", fn {_component, tesseract_code} -> tesseract_code end)
+  end
 
-      Map.has_key?(@iso639_1, code) ->
-        Map.fetch(@iso639_1, code)
-
-      String.contains?(code, "-") ->
-        translate_bcp47(code)
-
-      String.length(code) == 2 ->
-        translate_unknown_two_letter(code)
-
-      true ->
-        # Tesseract code (eng, chi_sim, frk, osd, script/Latin, …) — pass
-        # through unchanged.
-        {:ok, code}
+  # A published trained-data code wins over a locale of the same spelling,
+  # then a locale, then any other well-formed trained-data name.
+  defp resolve_one(component) do
+    if MapSet.member?(@known_codes, component) do
+      {:ok, {component, component}}
+    else
+      resolve_locale(component)
     end
   end
 
-  defp translate_unknown_two_letter("zh" = code) do
-    {:error, LanguageError.exception(locale: code, reason: :ambiguous)}
+  defp resolve_locale(component) do
+    case LanguageTag.new(component) do
+      {:ok, tag} -> resolve_tag(tag, component)
+      {:error, _reason} -> resolve_trained_data_name(component)
+    end
   end
 
-  defp translate_unknown_two_letter(code) do
-    {:error, LanguageError.exception(locale: code, reason: :unknown)}
+  defp resolve_tag(tag, component) do
+    case tesseract_code_for(tag) do
+      {:ok, tesseract_code} -> {:ok, {tag, tesseract_code}}
+      :error -> {:error, LanguageError.exception(locale: component, reason: :no_mapping)}
+    end
   end
 
-  # ----------------------------------------------------------------------
-  # BCP-47 fallback — compile-fenced on the optional `:localize` dependency.
-  # When Localize is available we accept any BCP-47 locale (e.g. "en-US",
-  # "fr-CA", "zh-Hans-CN", "sr-Latn-RS"), parse it with
-  # `Localize.LanguageTag.parse/1`, and resolve the right Tesseract code
-  # from the language + script subtags. Without Localize we only know the
-  # short table at the top of this module.
-  # ----------------------------------------------------------------------
-
-  if Code.ensure_loaded?(Localize.LanguageTag) do
-    @doc false
-    def localize_available? do
-      true
+  defp resolve_trained_data_name(component) do
+    if Regex.match?(@trained_data_name, component) do
+      {:ok, {component, component}}
+    else
+      {:error, LanguageError.exception(locale: component, reason: :invalid)}
     end
+  end
 
-    defp translate_bcp47(code) do
-      case Localize.LanguageTag.parse(code) do
-        {:ok, %Localize.LanguageTag{language: language, script: script}} ->
-          compose_from_subtags(language, script, code)
-
-        {:error, _reason} ->
-          {:error, LanguageError.exception(locale: code, reason: :unparseable)}
-      end
-    end
-
-    # Map (language, script) atoms returned by Localize into a Tesseract code.
-    # When script is required to disambiguate (zh, sr, az, uz) we use it;
-    # otherwise we fall back to the language portion alone.
-    defp compose_from_subtags(:zh, :Hans, _code) do
-      {:ok, "chi_sim"}
-    end
-
-    defp compose_from_subtags(:zh, :Hant, _code) do
-      {:ok, "chi_tra"}
-    end
-
-    defp compose_from_subtags(:zh, nil, code) do
-      {:error, LanguageError.exception(locale: code, reason: :ambiguous)}
-    end
-
-    defp compose_from_subtags(:sr, :Latn, _code) do
-      {:ok, "srp_latn"}
-    end
-
-    defp compose_from_subtags(:sr, :Cyrl, _code) do
-      {:ok, "srp"}
-    end
-
-    defp compose_from_subtags(:az, :Cyrl, _code) do
-      {:ok, "aze_cyrl"}
-    end
-
-    defp compose_from_subtags(:uz, :Cyrl, _code) do
-      {:ok, "uzb_cyrl"}
-    end
-
-    defp compose_from_subtags(language, _script, code) when is_atom(language) do
-      case Map.fetch(@iso639_1, Atom.to_string(language)) do
-        {:ok, tess_code} ->
-          {:ok, tess_code}
-
-        :error ->
-          {:error, LanguageError.exception(locale: code, reason: :no_mapping)}
-      end
-    end
-  else
-    @doc false
-    def localize_available? do
-      false
-    end
-
-    defp translate_bcp47(code) do
-      {:error, LanguageError.exception(locale: code, reason: :localize_required)}
+  defp tesseract_code_for(%LanguageTag{language: language, script: script}) do
+    case Map.fetch(@by_language_and_script, {language, script}) do
+      {:ok, tesseract_code} -> {:ok, tesseract_code}
+      :error -> Map.fetch(@by_language, language)
     end
   end
 end

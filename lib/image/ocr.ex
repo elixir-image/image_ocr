@@ -39,15 +39,16 @@ defmodule Image.OCR do
   @typedoc """
   An OCR instance — wraps a single Tesseract API resource.
 
-  * `:locale` — the user-facing locale identifier as supplied to `new/1`
-    (e.g. `"en"`, `"en-US"`, `"zh-Hans-CN"`).
+  * `:locale` — one entry per `+`-joined component of the `:locale`
+    option: a validated `t:Localize.LanguageTag.t/0` for a locale, or the
+    trained-data code for a component given as one (e.g. `"frk"`).
 
   * `:tesseract_language` — the resolved Tesseract trained-data code that
     was passed to `TessBaseAPI::Init` (e.g. `"eng"`).
   """
   @type t :: %__MODULE__{
           ref: reference() | binary(),
-          locale: String.t(),
+          locale: [Image.OCR.Languages.component(), ...],
           tesseract_language: String.t(),
           datapath: String.t() | nil,
           psm: psm()
@@ -107,12 +108,11 @@ defmodule Image.OCR do
 
   ### Options
 
-  * `:locale` is the locale identifier. Accepts ISO 639-1 codes (`"en"`,
-    `:en`, `"fr"`), BCP-47 tags for region/script variants (`"en-US"`,
-    `"zh-Hans"`, `"sr-Latn"`), Tesseract codes verbatim (`"frk"`, `"osd"`),
-    or `+`-joined combinations (`"en+fr"`, `"chi_sim+eng"`). Defaults to
-    `"en"`. Full BCP-47 parsing requires the optional `:localize`
-    dependency. See `Image.OCR.Languages`.
+  * `:locale` is the language to recognise. Accepts a locale as a string,
+    atom or `t:Localize.LanguageTag.t/0` (`"en"`, `:fr`, `"en-US"`,
+    `"zh-Hant-TW"`, `"sr-Latn"`), a Tesseract trained-data code (`"frk"`,
+    `"osd"`), or a `+`-joined combination (`"en+fr"`, `"chi_sim+eng"`).
+    Defaults to `"en"`. See `Image.OCR.Languages`.
 
   * `:datapath` is the directory containing `<language>.traineddata` files.
     Defaults to the value resolved by `Image.OCR.Tessdata.datapath/1`.
@@ -139,8 +139,9 @@ defmodule Image.OCR do
   ### Examples
 
       iex> {:ok, ocr} = Image.OCR.new()
-      iex> {ocr.locale, ocr.tesseract_language}
-      {"en", "eng"}
+      iex> [tag] = ocr.locale
+      iex> {tag.language, ocr.tesseract_language}
+      {:en, "eng"}
 
   """
   @spec new(keyword()) :: {:ok, t()} | {:error, term()}
@@ -149,7 +150,8 @@ defmodule Image.OCR do
     psm = Keyword.get(options, :psm, :auto)
     datapath = Tessdata.datapath(options)
 
-    with {:ok, tess_language} <- Languages.to_tesseract(locale),
+    with {:ok, resolved} <- Languages.resolve(locale),
+         tess_language = tesseract_language(resolved),
          {:ok, psm_int} <- psm_value(psm),
          :ok <- assert_languages_installed(tess_language, datapath),
          {:ok, ref} <- Nif.init_nif(tess_language, datapath, psm_int),
@@ -157,7 +159,7 @@ defmodule Image.OCR do
       {:ok,
        struct!(__MODULE__,
          ref: ref,
-         locale: locale_string(locale),
+         locale: Enum.map(resolved, &elem(&1, 0)),
          tesseract_language: tess_language,
          datapath: datapath,
          psm: psm
@@ -172,12 +174,8 @@ defmodule Image.OCR do
     end
   end
 
-  defp locale_string(code) when is_atom(code) do
-    Atom.to_string(code)
-  end
-
-  defp locale_string(code) when is_binary(code) do
-    code
+  defp tesseract_language(resolved) do
+    Enum.map_join(resolved, "+", &elem(&1, 1))
   end
 
   @doc """

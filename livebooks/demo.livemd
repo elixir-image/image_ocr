@@ -75,10 +75,8 @@ text
 ## 4. Reusable instance
 
 For repeated calls, build an instance once and reuse it. The `:locale`
-option accepts ISO 639-1 codes (`:en`, `"fr"`), BCP-47 region/script tags
-(`"zh-Hans"`, `"sr-Latn"`), or Tesseract codes verbatim (`"frk"`,
-`"osd"`). Add the optional `:localize` dependency for full BCP-47 support
-(`"en-US"`, `"zh-Hans-CN"`, etc.).
+option accepts locales (`:en`, `"fr"`, `"en-US"`, `"zh-Hant-TW"`,
+`"sr-Latn"`) or Tesseract codes verbatim (`"frk"`, `"osd"`).
 
 ```elixir
 {:ok, ocr} = Image.OCR.new(locale: :en, psm: :auto)
