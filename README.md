@@ -2,6 +2,24 @@
 
 Idiomatic Elixir interface to the [Tesseract](https://github.com/tesseract-ocr/tesseract) OCR engine. Implemented as a NIF over the Tesseract 5.x C++ API; accepts `Vix.Vips.Image` structs, file paths, or in-memory image binaries and returns recognised text.
 
+## Features
+
+* **Text and words** — `Image.OCR.read_text/3` returns the recognised text, and `Image.OCR.recognize/3` each word with its confidence and bounding box.
+
+* **Any image input** — a `Vix.Vips.Image`, a path, or encoded image bytes; alpha, 16-bit and multi-band images are normalised for Tesseract.
+
+* **Locales as language tags** — `"en-US"`, `"zh-Hant-TW"` or a `Localize.LanguageTag` select the trained data through Localize and CLDR likely subtags, alongside Tesseract's own codes and custom models.
+
+* **Pools under supervision** — `Image.OCR.Pool` runs one Tesseract instance per worker, started by the application from configuration or owned by your own supervision tree.
+
+* **Trained-data management** — mix tasks add, update, list and remove `tessdata` models; English ships with the package.
+
+* **Errors, not exceptions** — every function returns `{:ok, value}` or `{:error, exception}`; recognition runs on dirty CPU schedulers.
+
+## Supported Elixir and OTP versions
+
+`image_ocr` supports **Elixir 1.17** and later on **OTP 26** and later.
+
 ## Requirements
 
 * Tesseract **≥ 5.0** and Leptonica installed at build time, with both reachable via `pkg-config`.
@@ -50,8 +68,6 @@ Idiomatic Elixir interface to the [Tesseract](https://github.com/tesseract-ocr/t
 
   Building natively requires MSYS2 / MinGW-w64 with `g++`, `pkg-config`, `mingw-w64-x86_64-tesseract-ocr`, and `mingw-w64-x86_64-leptonica` available on `PATH`. Untested upstream — patches welcome.
 
-* Elixir **≥ 1.17** and OTP **≥ 26**.
-
 * A working C++17 compiler (`g++` or `clang++`) and `pkg-config` on the build host. The NIF is built with `elixir_make` on first compile.
 
 ## Installation
@@ -59,7 +75,7 @@ Idiomatic Elixir interface to the [Tesseract](https://github.com/tesseract-ocr/t
 ```elixir
 def deps do
   [
-    {:image_ocr, "~> 0.1.0"}
+    {:image_ocr, "~> 0.3"}
   ]
 end
 ```
@@ -205,8 +221,20 @@ The tasks read from and write to the same path that `Image.OCR.new/1` does, so t
 
 ## Livebook
 
-An interactive demonstration is at [`livebooks/demo.livemd`](livebooks/demo.livemd). It covers one-shot OCR, reusable instances, per-word bounding boxes, the NimblePool, PSM/SetVariable tweaks, and uploading your own image.
+An interactive demonstration is the [Demo Livebook](https://hexdocs.pm/image_ocr/demo.html). It covers one-shot OCR, reusable instances, per-word bounding boxes, the NimblePool, PSM/SetVariable tweaks, and uploading your own image.
+
+## Documentation
+
+* **[Image.OCR](https://hexdocs.pm/image_ocr/Image.OCR.html)** — building instances and recognising text.
+
+* **[Image.OCR.Languages](https://hexdocs.pm/image_ocr/Image.OCR.Languages.html)** — how locales and trained-data codes are resolved.
+
+* **[Image.OCR.Supervisor](https://hexdocs.pm/image_ocr/Image.OCR.Supervisor.html)** — pools, supervision and start order.
+
+* **[Demo Livebook](https://hexdocs.pm/image_ocr/demo.html)** — an interactive tour.
+
+The full documentation is on [HexDocs](https://hexdocs.pm/image_ocr).
 
 ## License
 
-Apache-2.0.
+`image_ocr` and its bundled English trained data are licensed under Apache-2.0; see [LICENSE.md](https://github.com/elixir-image/image_ocr/blob/v0.3.0/LICENSE.md).

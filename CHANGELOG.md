@@ -1,7 +1,7 @@
 
 # Changelog
 
-## [0.3.0] Unreleased
+## [0.3.0] 2026-12-01
 
 ### Breaking changes
 
@@ -24,7 +24,6 @@
 ### Fixed
 
 * `Image.OCR.Pool.start_link/1` returns `{:error, %Image.OCR.Error{}}` for a missing `:name` or bad options, and checks the OCR options and trained data before starting workers; pools have distinct child ids.
-
 
 * `"ku"` now selects `kmr` and `"tl"` selects `fil`; the `kur` and (outside the legacy repository) `tgl` trained data do not exist. A trained-data name containing a path separator is refused.
 

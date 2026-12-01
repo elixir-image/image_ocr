@@ -3,6 +3,8 @@ defmodule Image.OCR.InputTest do
 
   alias Image.OCR.Input
 
+  doctest Image.OCR.Input
+
   @fixture "test/support/fixtures/does_not_exist.png"
 
   describe "to_vimage/1 with a charlist" do

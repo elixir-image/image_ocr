@@ -2,11 +2,9 @@
 
 Work tracking for `image_ocr`. Design documents go under `plans/`, and anything longer than a short paragraph belongs there rather than here.
 
-## Open
-
-* [ ] **0.3.0 release review** — bump `@version`, date the CHANGELOG entry, and change the README install snippet from `{:image_ocr, "~> 0.1.0"}` to the 0.3 requirement.
-
 ## Done
+
+* [x] **0.3.0 release review** — version, CHANGELOG date, hex install snippet, versioned package links, `LICENSE.md` with the bundled model's licence, README in the house layout. 2026-12-01, v0.3.0.
 
 * [x] **Docs grouped** — `groups_for_modules` puts every public module under Recognition, Pools and supervision, Trained data or Errors, with `Image.OCR` at the top level. 2026-12-01.
 

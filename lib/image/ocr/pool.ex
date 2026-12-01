@@ -72,6 +72,12 @@ defmodule Image.OCR.Pool do
 
   * `{:error, reason}` if the pool process cannot start.
 
+  ### Examples
+
+      iex> {:error, error} = Image.OCR.Pool.start_link(pool_size: 2)
+      iex> {error.reason, error.value}
+      {:invalid_pool_option, {:name, nil}}
+
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(options) do
@@ -174,6 +180,13 @@ defmodule Image.OCR.Pool do
   * `{:error, %Image.OCR.Error{}}` on failure. See
     `Image.OCR.read_text/3`.
 
+  ### Examples
+
+      iex> {:ok, _pid} = Image.OCR.Pool.start_link(name: :read_text_doc_pool, pool_size: 1)
+      iex> {:error, error} = Image.OCR.Pool.read_text(:read_text_doc_pool, 42)
+      iex> error.reason
+      :unsupported_input
+
   """
   @spec read_text(NimblePool.pool(), Image.OCR.Input.t(), keyword()) ::
           {:ok, String.t()} | {:error, Image.OCR.Error.t()}
@@ -191,7 +204,30 @@ defmodule Image.OCR.Pool do
   end
 
   @doc """
-  Recognises `input` and returns per-word results. See `Image.OCR.recognize/3`.
+  Recognises `input` using a worker checked out from `pool` and returns
+  each word with its confidence and bounding box.
+
+  ### Arguments
+
+  * `pool` is the registered name of the pool.
+
+  * `input` is any value accepted by `Image.OCR.recognize/3`.
+
+  * `options` accepts `:timeout` (defaults to 30_000 ms).
+
+  ### Returns
+
+  * `{:ok, [word_result]}` as `Image.OCR.recognize/3` returns, or
+
+  * `{:error, %Image.OCR.Error{}}` on failure. See
+    `Image.OCR.recognize/3`.
+
+  ### Examples
+
+      iex> {:ok, _pid} = Image.OCR.Pool.start_link(name: :recognize_doc_pool, pool_size: 1)
+      iex> {:error, error} = Image.OCR.Pool.recognize(:recognize_doc_pool, nil)
+      iex> error.reason
+      :unsupported_input
 
   """
   @spec recognize(NimblePool.pool(), Image.OCR.Input.t(), keyword()) ::

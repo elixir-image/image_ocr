@@ -5,6 +5,8 @@ defmodule Image.OCRTest do
 
   alias Image.OCR.Error
 
+  doctest Image.OCR
+
   describe "tesseract_version/0" do
     test "returns a 5.x version string" do
       version = Image.OCR.tesseract_version()

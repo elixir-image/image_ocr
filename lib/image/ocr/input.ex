@@ -39,6 +39,16 @@ defmodule Image.OCR.Input do
     input is not an image, a path or an encoded image binary, or
     `:image_load_failed` if libvips cannot load it.
 
+  ### Examples
+
+      iex> {:ok, image} = Vix.Vips.Operation.black(8, 8)
+      iex> Image.OCR.Input.to_vimage(image) == {:ok, image}
+      true
+
+      iex> {:error, error} = Image.OCR.Input.to_vimage(42)
+      iex> error.reason
+      :unsupported_input
+
   """
   @spec to_vimage(t()) :: {:ok, VImage.t()} | {:error, Error.t()}
   def to_vimage(%VImage{} = image), do: {:ok, image}
@@ -148,6 +158,13 @@ defmodule Image.OCR.Input do
   * `{:error, %Image.OCR.Error{}}` with reason `:unsupported_input` if
     `image` is not a `Vix.Vips.Image.t()`, `:image_processing_failed` if
     libvips cannot convert it, or `:unsupported_band_count`.
+
+  ### Examples
+
+      iex> {:ok, image} = Vix.Vips.Operation.black(4, 2, bands: 4)
+      iex> {:ok, buffer} = Image.OCR.Input.to_pixel_buffer(image)
+      iex> {buffer.width, buffer.height, buffer.bytes_per_pixel, byte_size(buffer.pixels)}
+      {4, 2, 3, 24}
 
   """
   @spec to_pixel_buffer(VImage.t()) :: {:ok, map()} | {:error, Error.t()}

@@ -1,7 +1,7 @@
 defmodule Image.OCR.MixProject do
   use Mix.Project
 
-  @version "0.2.0"
+  @version "0.3.0"
   @source_url "https://github.com/elixir-image/image_ocr"
 
   def project do
@@ -63,11 +63,19 @@ defmodule Image.OCR.MixProject do
     [
       maintainers: ["Kip Cole"],
       licenses: ["Apache-2.0"],
-      links: %{"GitHub" => @source_url},
+      links: links(),
       files: ~w(lib c_src priv/tessdata/eng.traineddata priv/tessdata/VERSION
            livebooks
-           Makefile mix.exs README.md CHANGELOG.md LICENSE logo.jpg .formatter.exs)
+           Makefile mix.exs README.md CHANGELOG.md LICENSE* logo.jpg .formatter.exs)
     ]
+  end
+
+  defp links do
+    %{
+      "GitHub" => @source_url,
+      "Readme" => "#{@source_url}/blob/v#{@version}/README.md",
+      "Changelog" => "#{@source_url}/blob/v#{@version}/CHANGELOG.md"
+    }
   end
 
   defp dialyzer do
@@ -88,6 +96,7 @@ defmodule Image.OCR.MixProject do
       extras: [
         "README.md",
         "CHANGELOG.md",
+        "LICENSE.md",
         "livebooks/demo.livemd": [title: "Demo Livebook"]
       ],
       source_ref: "v#{@version}",

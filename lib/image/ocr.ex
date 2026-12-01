@@ -314,6 +314,12 @@ defmodule Image.OCR do
   * `{:error, exception}` where `exception` is any error `new/1` or
     `read_text/3` returns.
 
+  ### Examples
+
+      iex> {:error, error} = Image.OCR.quick_read(42)
+      iex> error.reason
+      :unsupported_input
+
   """
   @spec quick_read(Input.t(), keyword()) ::
           {:ok, String.t()} | {:error, Error.t() | Image.OCR.LanguageError.t()}
@@ -343,6 +349,12 @@ defmodule Image.OCR do
   * `{:error, %Image.OCR.Error{}}` if `instance` is not an `%Image.OCR{}`,
     the input cannot be loaded, or Tesseract cannot recognise it. See
     `Image.OCR.Error` for the reasons.
+
+  ### Examples
+
+      iex> {:error, error} = Image.OCR.recognize(nil, "page.png")
+      iex> error.reason
+      :invalid_instance
 
   """
   @spec recognize(t(), Input.t(), keyword()) :: {:ok, [word_result()]} | {:error, Error.t()}
@@ -381,6 +393,11 @@ defmodule Image.OCR do
   ### Returns
 
   * A string such as `"5.5.1"`.
+
+  ### Examples
+
+      iex> Image.OCR.tesseract_version() =~ ~r/^5\./
+      true
 
   """
   @spec tesseract_version() :: String.t()
