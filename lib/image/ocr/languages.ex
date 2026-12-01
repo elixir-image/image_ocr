@@ -24,7 +24,14 @@ defmodule Image.OCR.Languages do
   ISO 639-1 `zh` does not specify a script and is rejected — use `"zh-Hans"`
   for Simplified Chinese or `"zh-Hant"` for Traditional Chinese.
 
+  ## Errors
+
+  `to_tesseract/1` returns `{:error, %Image.OCR.LanguageError{}}` for an
+  identifier it cannot translate, and `to_tesseract!/1` raises it.
+
   """
+
+  alias Image.OCR.LanguageError
 
   # Unambiguous ISO 639-1 → Tesseract code mappings.
   @iso639_1 %{
@@ -139,7 +146,8 @@ defmodule Image.OCR.Languages do
   Translates a user-supplied language identifier to the corresponding
   Tesseract trained-data code (the basename of the `.traineddata` file).
 
-  Compound `+`-joined identifiers are translated component-wise.
+  Compound `+`-joined identifiers are translated component-wise, and the
+  first component that cannot be translated is reported.
 
   ### Arguments
 
@@ -148,35 +156,96 @@ defmodule Image.OCR.Languages do
 
   ### Returns
 
-  * The translated string, e.g. `"eng"`, `"chi_sim+eng"`, or `"frk"`.
+  * `{:ok, tesseract_code}` where `tesseract_code` is a string such as
+    `"eng"`, `"chi_sim+eng"` or `"frk"`, or
+
+  * `{:error, %Image.OCR.LanguageError{}}` when the identifier is
+    ambiguous, unknown, unparseable, has no Tesseract mapping, or is not a
+    non-empty string or atom.
 
   ### Examples
 
       iex> Image.OCR.Languages.to_tesseract(:en)
-      "eng"
+      {:ok, "eng"}
 
       iex> Image.OCR.Languages.to_tesseract("zh-Hans")
-      "chi_sim"
+      {:ok, "chi_sim"}
 
       iex> Image.OCR.Languages.to_tesseract("en+fr")
-      "eng+fra"
+      {:ok, "eng+fra"}
 
       iex> Image.OCR.Languages.to_tesseract("frk")
-      "frk"
+      {:ok, "frk"}
+
+      iex> {:error, error} = Image.OCR.Languages.to_tesseract("zh")
+      iex> error.reason
+      :ambiguous
 
   """
-  @spec to_tesseract(atom() | String.t()) :: String.t()
-  def to_tesseract(code) when is_atom(code), do: to_tesseract(Atom.to_string(code))
+  @spec to_tesseract(atom() | String.t()) :: {:ok, String.t()} | {:error, LanguageError.t()}
+  def to_tesseract(:"" = code) do
+    {:error, LanguageError.exception(locale: code, reason: :invalid)}
+  end
+
+  def to_tesseract(code) when is_atom(code) and not is_nil(code) and not is_boolean(code) do
+    to_tesseract(Atom.to_string(code))
+  end
 
   def to_tesseract(code) when is_binary(code) do
-    code
-    |> String.split("+", trim: true)
-    |> Enum.map_join("+", &translate_one/1)
+    case String.split(code, "+", trim: true) do
+      [] ->
+        {:error, LanguageError.exception(locale: code, reason: :invalid)}
+
+      [_ | _] = components ->
+        translate_all(components)
+    end
+  end
+
+  def to_tesseract(code) do
+    {:error, LanguageError.exception(locale: code, reason: :invalid)}
+  end
+
+  @doc """
+  Translates a user-supplied language identifier to the corresponding
+  Tesseract trained-data code, raising on failure.
+
+  ### Arguments
+
+  * `code` is a string or atom describing one or more languages. See the
+    moduledoc for the accepted forms.
+
+  ### Returns
+
+  * The Tesseract trained-data code, such as `"eng"` or `"chi_sim+eng"`.
+
+  * Raises `Image.OCR.LanguageError` when `to_tesseract/1` would return an
+    error.
+
+  ### Examples
+
+      iex> Image.OCR.Languages.to_tesseract!("sr-Latn")
+      "srp_latn"
+
+  """
+  @spec to_tesseract!(atom() | String.t()) :: String.t() | no_return()
+  def to_tesseract!(code) do
+    case to_tesseract(code) do
+      {:ok, tesseract_code} -> tesseract_code
+      {:error, exception} -> raise exception
+    end
   end
 
   @doc """
   Inverse of `to_tesseract/1`: returns the ISO 639-1 code for a Tesseract
   trained-data code when one exists, otherwise the input unchanged.
+
+  ### Arguments
+
+  * `tess_code` is a Tesseract trained-data code such as `"eng"`.
+
+  ### Returns
+
+  * The ISO 639-1 code, or `tess_code` unchanged when there is none.
 
   ### Examples
 
@@ -193,35 +262,66 @@ defmodule Image.OCR.Languages do
   end
 
   @doc false
-  def known_iso639_1, do: Map.keys(@iso639_1)
+  def known_iso639_1 do
+    Map.keys(@iso639_1)
+  end
 
   @doc false
-  def known_bcp47, do: Map.keys(@bcp47)
+  def known_bcp47 do
+    Map.keys(@bcp47)
+  end
+
+  defp translate_all(components) do
+    components
+    |> Enum.reduce_while({:ok, []}, &translate_component/2)
+    |> join_components()
+  end
+
+  defp translate_component(component, {:ok, translated}) do
+    case translate_one(component) do
+      {:ok, tesseract_code} -> {:cont, {:ok, [tesseract_code | translated]}}
+      {:error, _exception} = error -> {:halt, error}
+    end
+  end
+
+  defp join_components({:ok, translated}) do
+    {:ok,
+     translated
+     |> Enum.reverse()
+     |> Enum.join("+")}
+  end
+
+  defp join_components(error) do
+    error
+  end
 
   defp translate_one(code) do
     cond do
       Map.has_key?(@bcp47, code) ->
-        Map.fetch!(@bcp47, code)
+        Map.fetch(@bcp47, code)
 
       Map.has_key?(@iso639_1, code) ->
-        Map.fetch!(@iso639_1, code)
+        Map.fetch(@iso639_1, code)
 
       String.contains?(code, "-") ->
         translate_bcp47(code)
 
       String.length(code) == 2 ->
-        if code == "zh" do
-          raise ArgumentError,
-                "ambiguous locale \"zh\" — use \"zh-Hans\" (Simplified) or \"zh-Hant\" (Traditional)"
-        else
-          raise ArgumentError, "unknown ISO 639-1 locale: #{inspect(code)}"
-        end
+        translate_unknown_two_letter(code)
 
       true ->
         # Tesseract code (eng, chi_sim, frk, osd, script/Latin, …) — pass
         # through unchanged.
-        code
+        {:ok, code}
     end
+  end
+
+  defp translate_unknown_two_letter("zh" = code) do
+    {:error, LanguageError.exception(locale: code, reason: :ambiguous)}
+  end
+
+  defp translate_unknown_two_letter(code) do
+    {:error, LanguageError.exception(locale: code, reason: :unknown)}
   end
 
   # ----------------------------------------------------------------------
@@ -235,56 +335,68 @@ defmodule Image.OCR.Languages do
 
   if Code.ensure_loaded?(Localize.LanguageTag) do
     @doc false
-    def localize_available?, do: true
+    def localize_available? do
+      true
+    end
 
     defp translate_bcp47(code) do
       case Localize.LanguageTag.parse(code) do
         {:ok, %Localize.LanguageTag{language: language, script: script}} ->
           compose_from_subtags(language, script, code)
 
-        {:error, _} ->
-          raise ArgumentError, "unparseable BCP-47 locale: #{inspect(code)}"
+        {:error, _reason} ->
+          {:error, LanguageError.exception(locale: code, reason: :unparseable)}
       end
     end
 
     # Map (language, script) atoms returned by Localize into a Tesseract code.
     # When script is required to disambiguate (zh, sr, az, uz) we use it;
     # otherwise we fall back to the language portion alone.
-    defp compose_from_subtags(:zh, :Hans, _), do: "chi_sim"
-    defp compose_from_subtags(:zh, :Hant, _), do: "chi_tra"
-    defp compose_from_subtags(:zh, nil, code), do: ambiguous_zh!(code)
-    defp compose_from_subtags(:sr, :Latn, _), do: "srp_latn"
-    defp compose_from_subtags(:sr, :Cyrl, _), do: "srp"
-    defp compose_from_subtags(:az, :Cyrl, _), do: "aze_cyrl"
-    defp compose_from_subtags(:uz, :Cyrl, _), do: "uzb_cyrl"
-
-    defp compose_from_subtags(language, _script, code) when is_atom(language) do
-      lang_str = Atom.to_string(language)
-
-      case Map.fetch(@iso639_1, lang_str) do
-        {:ok, tess_code} ->
-          tess_code
-
-        :error ->
-          raise ArgumentError,
-                "no Tesseract trained-data mapping for locale #{inspect(code)} " <>
-                  "(language #{inspect(language)})"
-      end
+    defp compose_from_subtags(:zh, :Hans, _code) do
+      {:ok, "chi_sim"}
     end
 
-    defp ambiguous_zh!(code) do
-      raise ArgumentError,
-            "ambiguous Chinese locale #{inspect(code)} — script subtag required " <>
-              "(\"zh-Hans\" or \"zh-Hant\")"
+    defp compose_from_subtags(:zh, :Hant, _code) do
+      {:ok, "chi_tra"}
+    end
+
+    defp compose_from_subtags(:zh, nil, code) do
+      {:error, LanguageError.exception(locale: code, reason: :ambiguous)}
+    end
+
+    defp compose_from_subtags(:sr, :Latn, _code) do
+      {:ok, "srp_latn"}
+    end
+
+    defp compose_from_subtags(:sr, :Cyrl, _code) do
+      {:ok, "srp"}
+    end
+
+    defp compose_from_subtags(:az, :Cyrl, _code) do
+      {:ok, "aze_cyrl"}
+    end
+
+    defp compose_from_subtags(:uz, :Cyrl, _code) do
+      {:ok, "uzb_cyrl"}
+    end
+
+    defp compose_from_subtags(language, _script, code) when is_atom(language) do
+      case Map.fetch(@iso639_1, Atom.to_string(language)) do
+        {:ok, tess_code} ->
+          {:ok, tess_code}
+
+        :error ->
+          {:error, LanguageError.exception(locale: code, reason: :no_mapping)}
+      end
     end
   else
     @doc false
-    def localize_available?, do: false
+    def localize_available? do
+      false
+    end
 
     defp translate_bcp47(code) do
-      raise ArgumentError,
-            "unknown BCP-47 locale: #{inspect(code)}. Add `{:localize, \"~> 0.25\"}` " <>
-              "to your dependencies for full BCP-47 support."
+      {:error, LanguageError.exception(locale: code, reason: :localize_required)}
     end
   end
 end

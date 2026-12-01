@@ -117,7 +117,7 @@ To enable BCP-47 parsing add Localize to your project:
 def deps do
   [
     {:image_ocr, "~> 0.1.0"},
-    {:localize, "~> 0.25"}
+    {:localize, "~> 1.11"}
   ]
 end
 ```

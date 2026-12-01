@@ -99,7 +99,7 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Add do
   end
 
   defp fetch_one(lang, dest, variant, branch, opts) do
-    tess_code = Languages.to_tesseract(lang)
+    tess_code = tesseract_code!(lang)
     fetch_options = [variant: variant, branch: branch, source: opts[:source]]
 
     case Fetcher.fetch(tess_code, dest, fetch_options) do
@@ -127,4 +127,11 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Add do
   defp format_bytes(n) when n >= 1_048_576, do: "#{Float.round(n / 1_048_576, 2)} MB"
   defp format_bytes(n) when n >= 1024, do: "#{Float.round(n / 1024, 1)} KB"
   defp format_bytes(n), do: "#{n} B"
+
+  defp tesseract_code!(lang) do
+    case Languages.to_tesseract(lang) do
+      {:ok, tess_code} -> tess_code
+      {:error, exception} -> Mix.raise(Exception.message(exception))
+    end
+  end
 end

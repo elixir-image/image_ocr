@@ -33,15 +33,24 @@ defmodule Image.OCRTest do
     end
 
     test "rejects unknown ISO 639-1 codes" do
-      assert_raise ArgumentError, ~r/unknown ISO 639-1/, fn ->
-        Image.OCR.new(locale: "qq")
-      end
+      assert {:error, %Image.OCR.LanguageError{reason: :unknown}} = Image.OCR.new(locale: "qq")
     end
 
     test "rejects ambiguous zh" do
-      assert_raise ArgumentError, ~r/ambiguous/, fn ->
-        Image.OCR.new(locale: "zh")
+      assert {:error, %Image.OCR.LanguageError{reason: :ambiguous}} =
+               Image.OCR.new(locale: "zh")
+    end
+
+    test "rejects a locale that is not a non-empty string or atom" do
+      for locale <- [nil, "", 42] do
+        assert {:error, %Image.OCR.LanguageError{reason: :invalid}} =
+                 Image.OCR.new(locale: locale)
       end
+    end
+
+    test "accepts an atom locale and records it as a string" do
+      assert {:ok, ocr} = Image.OCR.new(locale: :en)
+      assert ocr.locale == "en"
     end
 
     test "errors on missing trained-data" do
@@ -49,7 +58,9 @@ defmodule Image.OCRTest do
     end
 
     test "errors on invalid psm" do
-      assert_raise ArgumentError, fn -> Image.OCR.new(psm: :nonsense) end
+      for psm <- [:nonsense, nil, 3, "auto"] do
+        assert {:error, {:invalid_psm, ^psm}} = Image.OCR.new(psm: psm)
+      end
     end
 
     test "applies SetVariable tweakables" do

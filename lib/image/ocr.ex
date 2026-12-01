@@ -127,6 +127,12 @@ defmodule Image.OCR do
 
   * `{:ok, %Image.OCR{}}` on success.
 
+  * `{:error, %Image.OCR.LanguageError{}}` if `:locale` cannot be
+    translated to a Tesseract trained-data code, or
+
+  * `{:error, {:invalid_psm, psm}}` if `:psm` is not a page-segmentation
+    mode, or
+
   * `{:error, reason}` if Tesseract initialisation fails (commonly because
     the trained-data file is missing).
 
@@ -139,28 +145,40 @@ defmodule Image.OCR do
   """
   @spec new(keyword()) :: {:ok, t()} | {:error, term()}
   def new(options \\ []) do
-    locale = Keyword.get(options, :locale, "en") |> normalize_locale()
-    tess_language = Languages.to_tesseract(locale)
-    datapath = Tessdata.datapath(options)
+    locale = Keyword.get(options, :locale, "en")
     psm = Keyword.get(options, :psm, :auto)
-    psm_int = Map.get(@psm_map, psm) || raise ArgumentError, "invalid :psm — #{inspect(psm)}"
+    datapath = Tessdata.datapath(options)
 
-    with :ok <- assert_languages_installed(tess_language, datapath),
+    with {:ok, tess_language} <- Languages.to_tesseract(locale),
+         {:ok, psm_int} <- psm_value(psm),
+         :ok <- assert_languages_installed(tess_language, datapath),
          {:ok, ref} <- Nif.init_nif(tess_language, datapath, psm_int),
          :ok <- apply_variables(ref, Keyword.get(options, :variables, [])) do
       {:ok,
-       %__MODULE__{
+       struct!(__MODULE__,
          ref: ref,
-         locale: locale,
+         locale: locale_string(locale),
          tesseract_language: tess_language,
          datapath: datapath,
          psm: psm
-       }}
+       )}
     end
   end
 
-  defp normalize_locale(code) when is_atom(code), do: Atom.to_string(code)
-  defp normalize_locale(code) when is_binary(code), do: code
+  defp psm_value(psm) do
+    case Map.fetch(@psm_map, psm) do
+      {:ok, psm_int} -> {:ok, psm_int}
+      :error -> {:error, {:invalid_psm, psm}}
+    end
+  end
+
+  defp locale_string(code) when is_atom(code) do
+    Atom.to_string(code)
+  end
+
+  defp locale_string(code) when is_binary(code) do
+    code
+  end
 
   @doc """
   Recognises text in `input` using `instance` and returns the result as a

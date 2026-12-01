@@ -1,6 +1,16 @@
 
 # Changelog
 
+## [0.3.0] Unreleased
+
+### Breaking changes
+
+* `Image.OCR.Languages.to_tesseract/1` returns `{:ok, code}` or `{:error, %Image.OCR.LanguageError{}}` instead of raising `ArgumentError`; `to_tesseract!/1` raises.
+
+* `Image.OCR.new/1` returns that error for a bad `:locale`, and `{:error, {:invalid_psm, psm}}` for a bad `:psm`, instead of raising.
+
+* The optional `:localize` dependency is now `~> 1.11`; Localize 0.x is no longer supported.
+
 ## [0.2.0] 2026-05-04
 
 ### Bug Fixes

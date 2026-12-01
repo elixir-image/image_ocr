@@ -32,7 +32,7 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Remove do
     dest = opts[:path] || Tessdata.datapath()
 
     Enum.each(langs, fn lang ->
-      tess_code = Languages.to_tesseract(lang)
+      tess_code = tesseract_code!(lang)
       file = Path.join(dest, tess_code <> ".traineddata")
       label = if lang == tess_code, do: lang, else: "#{lang} (#{tess_code})"
 
@@ -48,5 +48,12 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Remove do
           Mix.shell().error("  ✗ #{label}: #{inspect(reason)}")
       end
     end)
+  end
+
+  defp tesseract_code!(lang) do
+    case Languages.to_tesseract(lang) do
+      {:ok, tess_code} -> tess_code
+      {:error, exception} -> Mix.raise(Exception.message(exception))
+    end
   end
 end
