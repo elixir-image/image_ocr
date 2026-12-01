@@ -21,11 +21,15 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.List do
   def run(args) do
     {opts, _, _} = OptionParser.parse(args, switches: @switches)
     Mix.Task.run("app.config")
-    dest = opts[:path] || Tessdata.datapath()
+    dest = destination(opts)
 
     Mix.shell().info("Trained-data directory: #{dest}")
 
-    languages = Tessdata.installed_languages(datapath: dest)
+    languages =
+      case Tessdata.installed_languages(datapath: dest) do
+        {:ok, languages} -> languages
+        {:error, exception} -> Mix.raise(Exception.message(exception))
+      end
 
     if languages == [] do
       Mix.shell().info("(no trained-data files found)")
@@ -48,6 +52,13 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.List do
           "size=#{entry.size}B sha256=#{String.slice(entry.sha256, 0, 12)}… " <>
           "fetched=#{entry.fetched_at}"
       )
+    end
+  end
+
+  defp destination(opts) do
+    case Tessdata.datapath(datapath: opts[:path]) do
+      {:ok, dest} -> dest
+      {:error, exception} -> Mix.raise(Exception.message(exception))
     end
   end
 end

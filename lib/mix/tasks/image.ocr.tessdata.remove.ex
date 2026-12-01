@@ -29,7 +29,7 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Remove do
     end
 
     Mix.Task.run("app.config")
-    dest = opts[:path] || Tessdata.datapath()
+    dest = destination(opts)
 
     Enum.each(langs, fn lang ->
       tess_code = tesseract_code!(lang)
@@ -53,6 +53,13 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Remove do
   defp tesseract_code!(lang) do
     case Languages.to_tesseract(lang) do
       {:ok, tess_code} -> tess_code
+      {:error, exception} -> Mix.raise(Exception.message(exception))
+    end
+  end
+
+  defp destination(opts) do
+    case Tessdata.datapath(datapath: opts[:path]) do
+      {:ok, dest} -> dest
       {:error, exception} -> Mix.raise(Exception.message(exception))
     end
   end

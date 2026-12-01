@@ -21,7 +21,10 @@ defmodule Image.OCR.Tessdata do
 
   """
 
+  alias Image.OCR.{Error, LanguageError, Languages}
+
   @vendored_subdir "tessdata"
+  @suffix ".traineddata"
 
   @doc """
   Returns the absolute path to the directory in which trained-data files are
@@ -38,34 +41,61 @@ defmodule Image.OCR.Tessdata do
 
   ### Returns
 
-  * A string containing the absolute path to the trained-data directory.
+  * `{:ok, path}` where `path` is the absolute path to the trained-data
+    directory, or
+
+  * `{:error, %Image.OCR.Error{reason: :invalid_datapath}}` if `:datapath`,
+    or the `:tessdata_path` application environment value, is not a
+    string, or
+
+  * `{:error, %Image.OCR.Error{reason: :invalid_options}}` if `options` is
+    not a keyword list.
 
   ### Examples
 
-      iex> path = Image.OCR.Tessdata.datapath()
+      iex> {:ok, path} = Image.OCR.Tessdata.datapath()
       iex> File.dir?(path)
       true
 
+      iex> {:error, error} = Image.OCR.Tessdata.datapath(datapath: 42)
+      iex> error.reason
+      :invalid_datapath
+
   """
-  @spec datapath(keyword()) :: String.t()
+  @spec datapath(keyword()) :: {:ok, String.t()} | {:error, Error.t()}
   def datapath(options \\ []) do
-    case Keyword.get(options, :datapath) do
-      nil -> resolve_datapath()
-      explicit -> Path.expand(explicit)
+    if Keyword.keyword?(options) do
+      options
+      |> Keyword.get(:datapath)
+      |> resolve_datapath()
+    else
+      {:error, Error.exception(reason: :invalid_options, value: options)}
     end
   end
 
-  defp resolve_datapath do
+  defp resolve_datapath(nil) do
     cond do
       configured = Application.get_env(:image_ocr, :tessdata_path) ->
-        Path.expand(configured)
+        expand(configured)
 
       env = System.get_env("TESSDATA_PREFIX") ->
-        Path.expand(env)
+        expand(env)
 
       true ->
-        vendored_path()
+        {:ok, vendored_path()}
     end
+  end
+
+  defp resolve_datapath(explicit) do
+    expand(explicit)
+  end
+
+  defp expand(path) when is_binary(path) and path != "" do
+    {:ok, Path.expand(path)}
+  end
+
+  defp expand(path) do
+    {:error, Error.exception(reason: :invalid_datapath, value: path)}
   end
 
   @doc """
@@ -85,8 +115,8 @@ defmodule Image.OCR.Tessdata do
   """
   @spec vendored_path() :: String.t()
   def vendored_path do
-    :code.priv_dir(:image_ocr)
-    |> List.to_string()
+    :image_ocr
+    |> Application.app_dir("priv")
     |> Path.join(@vendored_subdir)
   end
 
@@ -101,27 +131,35 @@ defmodule Image.OCR.Tessdata do
 
   ### Returns
 
-  * A list of language code strings (for example `["eng", "fra"]`) sorted
-    alphabetically. Returns `[]` when the directory does not exist.
+  * `{:ok, languages}` where `languages` is a list of trained-data codes
+    (for example `["eng", "fra"]`) sorted alphabetically. It is `[]` when
+    the directory does not exist or cannot be read, or
+
+  * `{:error, %Image.OCR.Error{}}` for any error `datapath/1` returns.
 
   ### Examples
 
-      iex> "eng" in Image.OCR.Tessdata.installed_languages()
+      iex> {:ok, languages} = Image.OCR.Tessdata.installed_languages()
+      iex> "eng" in languages
       true
 
   """
-  @spec installed_languages(keyword()) :: [String.t()]
+  @spec installed_languages(keyword()) :: {:ok, [String.t()]} | {:error, Error.t()}
   def installed_languages(options \\ []) do
-    path = datapath(options)
+    with {:ok, path} <- datapath(options) do
+      {:ok, list_languages(path)}
+    end
+  end
 
+  defp list_languages(path) do
     case File.ls(path) do
       {:ok, entries} ->
         entries
-        |> Enum.filter(&String.ends_with?(&1, ".traineddata"))
-        |> Enum.map(&String.replace_suffix(&1, ".traineddata", ""))
+        |> Enum.filter(&String.ends_with?(&1, @suffix))
+        |> Enum.map(&String.replace_suffix(&1, @suffix, ""))
         |> Enum.sort()
 
-      {:error, _} ->
+      {:error, _reason} ->
         []
     end
   end
@@ -132,29 +170,73 @@ defmodule Image.OCR.Tessdata do
 
   ### Arguments
 
-  * `language` is a language code string such as `"eng"` or `"fra"`.
+  * `language` is a trained-data code such as `"eng"`, `"chi_sim"` or
+    `"script/Latin"`.
 
   * `options` is an optional keyword list. See `datapath/1` for the supported
     options.
 
   ### Returns
 
-  * A string containing the absolute path. The file is not guaranteed to
-    exist.
+  * `{:ok, path}` where `path` is the absolute path. The file is not
+    guaranteed to exist, or
+
+  * `{:error, %Image.OCR.LanguageError{reason: :invalid}}` if `language` is
+    not a trained-data code (letters, digits and underscores, optionally
+    under `script/`), so it cannot name a file outside the directory, or
+
+  * `{:error, %Image.OCR.Error{}}` for any error `datapath/1` returns.
+
+  ### Examples
+
+      iex> {:ok, path} = Image.OCR.Tessdata.language_file("eng")
+      iex> Path.basename(path)
+      "eng.traineddata"
 
   """
-  @spec language_file(String.t(), keyword()) :: String.t()
-  def language_file(language, options \\ []) when is_binary(language) do
-    Path.join(datapath(options), language <> ".traineddata")
+  @spec language_file(String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, Error.t() | LanguageError.t()}
+  def language_file(language, options \\ []) do
+    if Languages.trained_data_name?(language) do
+      with {:ok, path} <- datapath(options) do
+        {:ok, Path.join(path, language <> @suffix)}
+      end
+    else
+      {:error, LanguageError.exception(locale: language, reason: :invalid)}
+    end
   end
 
   @doc """
-  Returns `true` when `language` has a trained-data file in the resolved
+  Returns whether `language` has a trained-data file in the resolved
   trained-data directory.
+
+  ### Arguments
+
+  * `language` is a trained-data code such as `"eng"`.
+
+  * `options` is an optional keyword list. See `datapath/1` for the supported
+    options.
+
+  ### Returns
+
+  * `true` if the file exists, or
+
+  * `false` if it does not, or if `language` or `options` is invalid.
+
+  ### Examples
+
+      iex> Image.OCR.Tessdata.installed?("eng")
+      true
+
+      iex> Image.OCR.Tessdata.installed?("../eng")
+      false
 
   """
   @spec installed?(String.t(), keyword()) :: boolean()
   def installed?(language, options \\ []) do
-    language |> language_file(options) |> File.exists?()
+    case language_file(language, options) do
+      {:ok, path} -> File.exists?(path)
+      {:error, _exception} -> false
+    end
   end
 end

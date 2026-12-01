@@ -170,7 +170,7 @@ defmodule Image.OCR do
          tess_language = tesseract_language(resolved),
          psm = Keyword.get(options, :psm, :auto),
          {:ok, psm_int} <- psm_value(psm),
-         {:ok, datapath} <- datapath(options),
+         {:ok, datapath} <- Tessdata.datapath(options),
          {:ok, variables} <- validate_variables(Keyword.get(options, :variables, [])),
          :ok <- assert_languages_installed(tess_language, datapath) do
       {:ok,
@@ -197,16 +197,6 @@ defmodule Image.OCR do
     case Map.fetch(@psm_map, psm) do
       {:ok, psm_int} -> {:ok, psm_int}
       :error -> {:error, Error.exception(reason: :invalid_psm, value: psm)}
-    end
-  end
-
-  defp datapath(options) do
-    case Keyword.get(options, :datapath) do
-      datapath when is_nil(datapath) or is_binary(datapath) ->
-        {:ok, Tessdata.datapath(options)}
-
-      datapath ->
-        {:error, Error.exception(reason: :invalid_datapath, value: datapath)}
     end
   end
 

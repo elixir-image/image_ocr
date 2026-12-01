@@ -78,7 +78,7 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Add do
 
     Mix.Task.run("app.config")
 
-    dest = opts[:path] || Tessdata.datapath()
+    dest = destination(opts)
 
     variant =
       opts[:variant] || Application.get_env(:image_ocr, :default_variant, "fast")
@@ -131,6 +131,13 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Add do
   defp tesseract_code!(lang) do
     case Languages.to_tesseract(lang) do
       {:ok, tess_code} -> tess_code
+      {:error, exception} -> Mix.raise(Exception.message(exception))
+    end
+  end
+
+  defp destination(opts) do
+    case Tessdata.datapath(datapath: opts[:path]) do
+      {:ok, dest} -> dest
       {:error, exception} -> Mix.raise(Exception.message(exception))
     end
   end

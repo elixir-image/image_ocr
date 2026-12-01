@@ -67,7 +67,7 @@ defmodule Image.OCRTest do
     end
 
     test "errors on a datapath that is not a string" do
-      for datapath <- [42, :tessdata, ~c"/tmp"] do
+      for datapath <- [42, :tessdata, ~c"/tmp", ""] do
         assert {:error, %Error{reason: :invalid_datapath, value: ^datapath}} =
                  Image.OCR.new(datapath: datapath)
       end

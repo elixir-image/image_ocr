@@ -36,10 +36,13 @@ Mix.install(
 ## 1. What's installed
 
 ```elixir
+{:ok, trained_data_path} = Image.OCR.Tessdata.datapath()
+{:ok, installed_languages} = Image.OCR.Tessdata.installed_languages()
+
 %{
   tesseract_version: Image.OCR.tesseract_version(),
-  trained_data_path: Image.OCR.Tessdata.datapath(),
-  installed_languages: Image.OCR.Tessdata.installed_languages(),
+  trained_data_path: trained_data_path,
+  installed_languages: installed_languages,
   schedulers_online: System.schedulers_online()
 }
 ```

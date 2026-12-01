@@ -15,6 +15,8 @@
 
 * `Image.OCR.new/1` records `ocr.locale` as a list of resolved components (language tags or trained-data codes) instead of the caller's string.
 
+* `Image.OCR.Tessdata.datapath/1`, `installed_languages/1` and `language_file/2` return `{:ok, value}` or `{:error, exception}` instead of a bare value, and no longer raise on a bad `:datapath`, options or language.
+
 ### Added
 
 * `Image.OCR.Supervisor`, started by the new `:image_ocr` application, runs the pools named in `config :image_ocr, pools: [...]`; a host can set `runtime: false` and start it, or a pool, in its own tree.

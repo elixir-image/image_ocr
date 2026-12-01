@@ -26,7 +26,7 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Update do
   def run(args) do
     {opts, _, _} = OptionParser.parse(args, switches: @switches)
     Mix.Task.run("app.config")
-    dest = opts[:path] || Tessdata.datapath()
+    dest = destination(opts)
     manifest = Manifest.read(dest)
 
     if manifest == %{} do
@@ -55,6 +55,13 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Update do
 
       {:error, exception} ->
         Mix.shell().error("  ✗ #{lang}: #{Exception.message(exception)}")
+    end
+  end
+
+  defp destination(opts) do
+    case Tessdata.datapath(datapath: opts[:path]) do
+      {:ok, dest} -> dest
+      {:error, exception} -> Mix.raise(Exception.message(exception))
     end
   end
 end

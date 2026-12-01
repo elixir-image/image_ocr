@@ -318,6 +318,19 @@ defmodule Image.OCR.Languages do
     Map.get(@reverse, tess_code, tess_code)
   end
 
+  # Whether `name` is a well-formed trained-data file name: letters,
+  # digits and underscores, optionally under `script/`. Such a name cannot
+  # reach outside the trained-data directory.
+  @doc false
+  @spec trained_data_name?(term()) :: boolean()
+  def trained_data_name?(name) when is_binary(name) do
+    Regex.match?(@trained_data_name, name)
+  end
+
+  def trained_data_name?(_name) do
+    false
+  end
+
   # Resolves an identifier into `{component, tesseract_code}` pairs, one
   # per `+`-joined component, for `Image.OCR.new/1` to record.
   @doc false
@@ -397,7 +410,7 @@ defmodule Image.OCR.Languages do
   end
 
   defp resolve_trained_data_name(component) do
-    if Regex.match?(@trained_data_name, component) do
+    if trained_data_name?(component) do
       {:ok, {component, component}}
     else
       {:error, LanguageError.exception(locale: component, reason: :invalid)}
