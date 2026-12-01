@@ -90,7 +90,30 @@ defmodule Image.OCR.MixProject do
         "CHANGELOG.md",
         "livebooks/demo.livemd": [title: "Demo Livebook"]
       ],
-      source_ref: "v#{@version}"
+      source_ref: "v#{@version}",
+      groups_for_modules: groups_for_modules()
+    ]
+  end
+
+  # `Image.OCR`, the entry point, stays at the top level; the mix tasks
+  # get ExDoc's own "Mix Tasks" section.
+  defp groups_for_modules do
+    [
+      Recognition: [
+        Image.OCR.Input,
+        Image.OCR.Languages
+      ],
+      "Pools and supervision": [
+        Image.OCR.Pool,
+        Image.OCR.Supervisor
+      ],
+      "Trained data": [
+        Image.OCR.Tessdata
+      ],
+      Errors: [
+        Image.OCR.Error,
+        Image.OCR.LanguageError
+      ]
     ]
   end
 end

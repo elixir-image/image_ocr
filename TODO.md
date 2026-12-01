@@ -4,11 +4,11 @@ Work tracking for `image_ocr`. Design documents go under `plans/`, and anything 
 
 ## Open
 
-* [ ] **Group modules in the docs** — `docs/0` in `mix.exs` has no `groups_for_modules`, so every module lands in ExDoc's catch-all.
-
 * [ ] **0.3.0 release review** — bump `@version`, date the CHANGELOG entry, and change the README install snippet from `{:image_ocr, "~> 0.1.0"}` to the 0.3 requirement.
 
 ## Done
+
+* [x] **Docs grouped** — `groups_for_modules` puts every public module under Recognition, Pools and supervision, Trained data or Errors, with `Image.OCR` at the top level. 2026-12-01.
 
 * [x] **Trained-data paths return errors** — `Image.OCR.Tessdata.datapath/1`, `installed_languages/1` and `language_file/2` return tagged tuples; `language_file/2` refuses names that could leave the directory. 2026-12-01.
 
