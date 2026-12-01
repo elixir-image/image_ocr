@@ -72,7 +72,7 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Add do
       Mix.raise("usage: mix image.ocr.tessdata.add LANG [LANG ...]")
     end
 
-    if opts[:source] && length(langs) > 1 do
+    if opts[:source] && match?([_, _ | _], langs) do
       Mix.raise("--source can only be used when adding a single language")
     end
 

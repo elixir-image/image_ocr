@@ -34,25 +34,27 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.Update do
     else
       Mix.shell().info("Refreshing trained-data in #{dest}")
 
-      Enum.each(manifest, fn {lang, entry} ->
-        case Fetcher.fetch(lang, dest, variant: entry.variant, branch: entry.branch) do
-          {:ok, info} ->
-            Manifest.upsert(dest, lang, %{
-              variant: entry.variant,
-              branch: entry.branch,
-              sha256: info.sha256,
-              size: info.size,
-              fetched_at: DateTime.utc_now() |> DateTime.to_iso8601()
-            })
+      Enum.each(manifest, fn {lang, entry} -> refresh(dest, lang, entry) end)
+    end
+  end
 
-            changed? = info.sha256 != entry.sha256
-            tag = if changed?, do: "updated", else: "unchanged"
-            Mix.shell().info("  ✓ #{lang} (#{tag})")
+  defp refresh(dest, lang, entry) do
+    case Fetcher.fetch(lang, dest, variant: entry.variant, branch: entry.branch) do
+      {:ok, info} ->
+        Manifest.upsert(dest, lang, %{
+          variant: entry.variant,
+          branch: entry.branch,
+          sha256: info.sha256,
+          size: info.size,
+          fetched_at: DateTime.utc_now() |> DateTime.to_iso8601()
+        })
 
-          {:error, reason} ->
-            Mix.shell().error("  ✗ #{lang}: #{inspect(reason)}")
-        end
-      end)
+        changed? = info.sha256 != entry.sha256
+        tag = if changed?, do: "updated", else: "unchanged"
+        Mix.shell().info("  ✓ #{lang} (#{tag})")
+
+      {:error, reason} ->
+        Mix.shell().error("  ✗ #{lang}: #{inspect(reason)}")
     end
   end
 end

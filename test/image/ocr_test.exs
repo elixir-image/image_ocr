@@ -120,7 +120,7 @@ defmodule Image.OCRTest do
 
       assert {:ok, words} = Image.OCR.recognize(ocr, image)
       assert is_list(words)
-      assert length(words) >= 2
+      assert [_, _ | _] = words
 
       Enum.each(words, fn word ->
         assert is_binary(word.text)

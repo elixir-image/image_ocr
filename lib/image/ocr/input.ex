@@ -54,12 +54,46 @@ defmodule Image.OCR.Input do
   end
 
   def to_vimage(charlist) when is_list(charlist) do
-    to_vimage(List.to_string(charlist))
-  rescue
-    ArgumentError -> {:error, {:unsupported_input, :invalid_charlist}}
+    if chardata?(charlist) do
+      to_vimage(List.to_string(charlist))
+    else
+      {:error, {:unsupported_input, :invalid_charlist}}
+    end
   end
 
   def to_vimage(other), do: {:error, {:unsupported_input, other}}
+
+  # A path given as a charlist: code points (not surrogates), UTF-8
+  # binaries, or nested lists of them, as `List.to_string/1` accepts.
+  defp chardata?([]) do
+    true
+  end
+
+  defp chardata?([head | tail]) do
+    chardata_element?(head) and chardata?(tail)
+  end
+
+  defp chardata?(_improper_tail) do
+    false
+  end
+
+  defp chardata_element?(code_point)
+       when is_integer(code_point) and
+              (code_point in 0..0xD7FF or code_point in 0xE000..0x10FFFF) do
+    true
+  end
+
+  defp chardata_element?(binary) when is_binary(binary) do
+    String.valid?(binary)
+  end
+
+  defp chardata_element?(list) when is_list(list) do
+    chardata?(list)
+  end
+
+  defp chardata_element?(_other) do
+    false
+  end
 
   @doc """
   Returns a tightly-packed 8-bit pixel buffer for `image`, ready to feed to

@@ -25,3 +25,6 @@ image_ocr-*.tar
 # Built NIF — produced by elixir_make; should not be checked in.
 /priv/*.so
 
+
+# Per-session context for Claude Code; never committed.
+CLAUDE.local.md

@@ -32,7 +32,7 @@ defmodule Image.OCR.ConcurrencyTest do
       )
       |> Enum.map(fn {:ok, value} -> value end)
 
-    assert length(results) == 32
+    assert Enum.count_until(results, 33) == 32
 
     Enum.each(results, fn {expected, actual} ->
       assert actual =~ String.split(expected) |> hd()

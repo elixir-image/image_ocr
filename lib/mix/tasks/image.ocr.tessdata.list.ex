@@ -32,22 +32,22 @@ defmodule Mix.Tasks.Image.Ocr.Tessdata.List do
     else
       manifest = Manifest.read(dest)
 
-      Enum.each(languages, fn lang ->
-        iso = Languages.from_tesseract(lang)
-        label = if iso == lang, do: lang, else: "#{iso} (#{lang})"
+      Enum.each(languages, fn lang -> print_language(lang, Map.get(manifest, lang)) end)
+    end
+  end
 
-        case Map.get(manifest, lang) do
-          nil ->
-            Mix.shell().info("  #{label}  (no manifest entry)")
+  defp print_language(lang, entry) do
+    iso = Languages.from_tesseract(lang)
+    label = if iso == lang, do: lang, else: "#{iso} (#{lang})"
 
-          entry ->
-            Mix.shell().info(
-              "  #{label}  variant=#{entry.variant} branch=#{entry.branch} " <>
-                "size=#{entry.size}B sha256=#{String.slice(entry.sha256, 0, 12)}… " <>
-                "fetched=#{entry.fetched_at}"
-            )
-        end
-      end)
+    if is_nil(entry) do
+      Mix.shell().info("  #{label}  (no manifest entry)")
+    else
+      Mix.shell().info(
+        "  #{label}  variant=#{entry.variant} branch=#{entry.branch} " <>
+          "size=#{entry.size}B sha256=#{String.slice(entry.sha256, 0, 12)}… " <>
+          "fetched=#{entry.fetched_at}"
+      )
     end
   end
 end
