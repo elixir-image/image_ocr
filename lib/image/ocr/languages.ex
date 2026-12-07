@@ -391,6 +391,18 @@ defmodule Image.OCR.Languages do
     if MapSet.member?(@known_codes, component) do
       {:ok, {component, component}}
     else
+      resolve_name(component)
+    end
+  end
+
+  # A `.` or an `@` is in no BCP 47 tag and in no trained-data name, but
+  # Localize reads it as the codeset or modifier of a POSIX locale value, so
+  # "my_model.traineddata" would be Burmese. Such a name is refused, as it
+  # always was, by the trained-data name check.
+  defp resolve_name(component) do
+    if String.contains?(component, [".", "@"]) do
+      resolve_trained_data_name(component)
+    else
       resolve_locale(component)
     end
   end

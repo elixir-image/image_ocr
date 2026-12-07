@@ -105,6 +105,13 @@ defmodule Image.OCR.LanguagesTest do
                  Languages.to_tesseract(code)
       end
     end
+
+    test "rejects a name Localize would read as a POSIX locale value" do
+      for code <- ["my_model.traineddata", "en_US.UTF-8", "de_DE@euro", "fra.x"] do
+        assert {:error, %LanguageError{reason: :invalid, locale: ^code}} =
+                 Languages.to_tesseract(code)
+      end
+    end
   end
 
   describe "to_tesseract/1 with a compound identifier" do
